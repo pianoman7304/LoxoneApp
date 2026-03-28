@@ -6,8 +6,19 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXContainerItemProxy section */
+		C0AB010B2EF1EA3100EBBED8 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C00FCB5C2EF1EA2F00EBBED8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C00FCB632EF1EA2F00EBBED8;
+			remoteInfo = "Loxone App";
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		C00FCB642EF1EA2F00EBBED8 /* Loxone App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Loxone App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		C0AB01012EF1EA3100EBBED8 /* Loxone AppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Loxone AppTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -16,10 +27,22 @@
 			path = "Loxone App";
 			sourceTree = "<group>";
 		};
+		C0AB01022EF1EA3100EBBED8 /* Loxone AppTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "Loxone AppTests";
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		C00FCB612EF1EA2F00EBBED8 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C0AB01032EF1EA3100EBBED8 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -33,6 +56,7 @@
 			isa = PBXGroup;
 			children = (
 				C00FCB662EF1EA2F00EBBED8 /* Loxone App */,
+				C0AB01022EF1EA3100EBBED8 /* Loxone AppTests */,
 				C00FCB652EF1EA2F00EBBED8 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,6 +65,7 @@
 			isa = PBXGroup;
 			children = (
 				C00FCB642EF1EA2F00EBBED8 /* Loxone App.app */,
+				C0AB01012EF1EA3100EBBED8 /* Loxone AppTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -70,6 +95,29 @@
 			productReference = C00FCB642EF1EA2F00EBBED8 /* Loxone App.app */;
 			productType = "com.apple.product-type.application";
 		};
+		C0AB01082EF1EA3100EBBED8 /* Loxone AppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C0AB010C2EF1EA3100EBBED8 /* Build configuration list for PBXNativeTarget "Loxone AppTests" */;
+			buildPhases = (
+				C0AB01042EF1EA3100EBBED8 /* Sources */,
+				C0AB01032EF1EA3100EBBED8 /* Frameworks */,
+				C0AB01052EF1EA3100EBBED8 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C0AB010A2EF1EA3100EBBED8 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				C0AB01022EF1EA3100EBBED8 /* Loxone AppTests */,
+			);
+			name = "Loxone AppTests";
+			packageProductDependencies = (
+			);
+			productName = "Loxone AppTests";
+			productReference = C0AB01012EF1EA3100EBBED8 /* Loxone AppTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -82,6 +130,10 @@
 				TargetAttributes = {
 					C00FCB632EF1EA2F00EBBED8 = {
 						CreatedOnToolsVersion = 26.2;
+					};
+					C0AB01082EF1EA3100EBBED8 = {
+						CreatedOnToolsVersion = 26.2;
+						TestTargetID = C00FCB632EF1EA2F00EBBED8;
 					};
 				};
 			};
@@ -100,12 +152,20 @@
 			projectRoot = "";
 			targets = (
 				C00FCB632EF1EA2F00EBBED8 /* Loxone App */,
+				C0AB01082EF1EA3100EBBED8 /* Loxone AppTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		C00FCB622EF1EA2F00EBBED8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C0AB01052EF1EA3100EBBED8 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -122,7 +182,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C0AB01042EF1EA3100EBBED8 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		C0AB010A2EF1EA3100EBBED8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C00FCB632EF1EA2F00EBBED8 /* Loxone App */;
+			targetProxy = C0AB010B2EF1EA3100EBBED8 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		C00FCB6D2EF1EA3100EBBED8 /* Debug */ = {
@@ -333,6 +408,62 @@
 			};
 			name = Release;
 		};
+		C0AB01092EF1EA3100EBBED8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 82LK8BPM9L;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 26.2;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "langmuriweg.Loxone-AppTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Loxone App.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Loxone App";
+				XROS_DEPLOYMENT_TARGET = 26.2;
+			};
+			name = Debug;
+		};
+		C0AB010D2EF1EA3100EBBED8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 82LK8BPM9L;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 26.2;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "langmuriweg.Loxone-AppTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Loxone App.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Loxone App";
+				XROS_DEPLOYMENT_TARGET = 26.2;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -350,6 +481,15 @@
 			buildConfigurations = (
 				C00FCB702EF1EA3100EBBED8 /* Debug */,
 				C00FCB712EF1EA3100EBBED8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C0AB010C2EF1EA3100EBBED8 /* Build configuration list for PBXNativeTarget "Loxone AppTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C0AB01092EF1EA3100EBBED8 /* Debug */,
+				C0AB010D2EF1EA3100EBBED8 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

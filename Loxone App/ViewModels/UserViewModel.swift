@@ -18,16 +18,20 @@ final class UserViewModel: ObservableObject {
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
     @Published var showError: Bool = false
-    
+
     // Server configuration
     @Published var localServerAddress: String = ""
     @Published var remoteServerAddress: String = ""
-    
-    private let userManager = UserManager.shared
-    private let keychainManager = KeychainManager.shared
-    private var modelContext: ModelContext?
-    
-    init() {
+
+    private let userManager: UserManager
+    private let keychainManager: KeychainManager
+
+    init(
+        userManager: UserManager = .shared,
+        keychainManager: KeychainManager = .shared
+    ) {
+        self.userManager = userManager
+        self.keychainManager = keychainManager
         loadServerAddresses()
     }
     

@@ -18,81 +18,74 @@ struct SettingsView: View {
             List {
                 // Current user section
                 if let currentUser = userViewModel.currentUser {
-                    Section {
+                    Section("Current Profile") {
                         currentUserRow(currentUser)
-                    } header: {
-                        Text("Current Profile")
                     }
                 }
-                
+
                 // User management
-                Section {
+                Section("Profiles") {
                     NavigationLink {
                         UserManagementView(userViewModel: userViewModel)
                     } label: {
                         Label("Manage Profiles", systemImage: "person.2")
                     }
-                    
+
                     Button(role: .destructive) {
                         userViewModel.logout()
                         dismiss()
                     } label: {
                         Label("Switch Profile", systemImage: "rectangle.portrait.and.arrow.right")
                     }
-                } header: {
-                    Text("Profiles")
                 }
-                
-                // Connection settings
-                Section {
+
+                // Connection settings - consolidated inline
+                Section("Connection") {
                     NavigationLink {
                         ConnectionSettingsView(userViewModel: userViewModel)
                     } label: {
                         Label("Server Connection", systemImage: "server.rack")
                     }
-                    
-                    // Connection status
+
                     HStack {
                         Label("Status", systemImage: viewModel.loxoneService.connectionState.icon)
                         Spacer()
-                        Text(viewModel.loxoneService.connectionState.description)
-                            .foregroundStyle(.secondary)
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(connectionColor)
+                                .frame(width: 8, height: 8)
+                            Text(viewModel.loxoneService.connectionState.description)
+                        }
+                        .foregroundStyle(.secondary)
                     }
-                    
-                    // Network status
+
                     HStack {
                         Label("Network", systemImage: viewModel.networkMonitor.status.icon)
                         Spacer()
                         Text(viewModel.networkMonitor.status.description)
                             .foregroundStyle(.secondary)
                     }
-                } header: {
-                    Text("Connection")
                 }
-                
-                // Floor management
-                Section {
+
+                // Organization
+                Section("Organization") {
                     NavigationLink {
                         FloorManagementView(viewModel: viewModel)
                     } label: {
                         Label("Manage Floors", systemImage: "building.2")
                     }
-                } header: {
-                    Text("Organization")
                 }
-                
+
                 // Notifications
-                Section {
+                Section("Alerts") {
                     NavigationLink {
                         NotificationSettingsView()
                     } label: {
                         Label("Notifications", systemImage: "bell")
                     }
-                } header: {
-                    Text("Alerts")
                 }
-                
-                // Expert mode (placeholder for Phase 2)
+
+                // Expert mode
                 if userViewModel.currentUser?.isExpertMode == true {
                     Section {
                         NavigationLink {
@@ -106,16 +99,16 @@ struct SettingsView: View {
                         Text("Advanced Loxone configuration options")
                     }
                 }
-                
+
                 // About
-                Section {
+                Section("About") {
                     HStack {
                         Text("Version")
                         Spacer()
                         Text("\(AppConstants.appVersion) (\(AppConstants.buildNumber))")
                             .foregroundStyle(.secondary)
                     }
-                    
+
                     if let serverName = viewModel.loxoneService.miniserverName {
                         HStack {
                             Text("Miniserver")
@@ -124,8 +117,12 @@ struct SettingsView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                } header: {
-                    Text("About")
+
+                    Button {
+                        Task { await viewModel.refresh() }
+                    } label: {
+                        Label("Refresh Structure", systemImage: "arrow.clockwise")
+                    }
                 }
             }
             .navigationTitle("Settings")
@@ -137,6 +134,15 @@ struct SettingsView: View {
                     }
                 }
             }
+        }
+    }
+
+    private var connectionColor: Color {
+        switch viewModel.loxoneService.connectionState {
+        case .connected: return .green
+        case .connecting: return .orange
+        case .disconnected: return .gray
+        case .error: return .red
         }
     }
     

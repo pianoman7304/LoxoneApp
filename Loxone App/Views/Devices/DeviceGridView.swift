@@ -364,50 +364,32 @@ struct GenericDeviceCard: View {
     }
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Header
-            HStack {
-                Image(systemName: LoxoneControlType(rawValue: control.type)?.icon ?? "gear")
-                    .font(.title2)
-                    .foregroundStyle(isOn ? .green : .secondary)
-                
-                Spacer()
-                
-                Text(isOn ? "ON" : "OFF")
+        DeviceCard(accentColor: .green, isActive: isOn, height: 160) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    DeviceCardHeader(icon: LoxoneControlType(rawValue: control.type)?.icon ?? "gear", accentColor: .green, isActive: isOn)
+                    Spacer()
+                    DeviceStatusBadge(isOn ? "ON" : "OFF", color: .green, isActive: isOn)
+                }
+
+                Text(control.name)
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+                    .lineLimit(2)
+
+                Text(control.type)
                     .font(.caption)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(isOn ? .green : .secondary)
-            }
-            
-            // Name
-            Text(control.name)
-                .font(.subheadline)
-                .fontWeight(.medium)
-                .lineLimit(2)
-            
-            // Type
-            Text(control.type)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            
-            Spacer()
-            
-            // Value if available
-            if let value = state?.value {
-                Text(String(format: "%.1f", value))
-                    .font(.title2)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(.secondary)
+
+                Spacer()
+
+                if let value = state?.value {
+                    Text(String(format: "%.1f", value))
+                        .font(.title2)
+                        .fontWeight(.semibold)
+                }
             }
         }
-        .padding()
-        .frame(height: 160)
-        .background(Color.secondarySystemBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(isOn ? Color.green.opacity(0.3) : Color.clear, lineWidth: 2)
-        )
     }
 }
 

@@ -102,6 +102,7 @@ final class LoxoneService: ObservableObject {
     // Polling
     private var pollingTask: Task<Void, Never>?
     private var currentRoomUUID: String?
+    private var webSocketLive: Bool = false
     
     private var cancellables = Set<AnyCancellable>()
     
@@ -367,12 +368,25 @@ final class LoxoneService: ObservableObject {
         
         webSocketManager.onConnectionStateChange = { [weak self] state in
             Task { @MainActor [weak self] in
+                guard let self else { return }
                 switch state {
                 case .connected:
-                    self?.connectionState = .connected
+                    self.connectionState = .connected
+                    self.webSocketLive = true
+                    // WebSocket is live — stop polling to save battery and reduce server load
+                    self.stopPolling()
+                case .disconnected:
+                    self.webSocketLive = false
+                    // WebSocket dropped — fetch current room states once, then resume polling
+                    if let roomUUID = self.currentRoomUUID {
+                        Task { await self.fetchRoomStates(roomUUID) }
+                    }
+                    self.startPolling()
                 case .error(let message):
-                    // Don't set error state if we have HTTP fallback
-                    self?.lastError = "WebSocket: \(message)"
+                    self.webSocketLive = false
+                    self.lastError = "WebSocket: \(message)"
+                    // Resume polling as fallback
+                    self.startPolling()
                 default:
                     break
                 }
@@ -521,10 +535,14 @@ final class LoxoneService: ObservableObject {
     }
     
     private func startPolling() {
+        // Don't start polling if WebSocket is handling state updates
+        guard !webSocketLive else { return }
         stopPolling()
-        
+
         pollingTask = Task {
             while !Task.isCancelled {
+                // Stop polling if WebSocket reconnects
+                if webSocketLive { break }
                 if let roomUUID = currentRoomUUID {
                     await fetchRoomStates(roomUUID)
                 }
@@ -671,23 +689,9 @@ final class LoxoneService: ObservableObject {
         }
     }
     
-    /// Extract numeric value from formatted string (e.g., "38%" -> 38.0, "23.1°" -> 23.1)
+    /// Extract numeric value from formatted string - delegates to LoxoneValueParser
     private func extractNumericValue(from string: String) -> Double? {
-        // Keep only numeric characters, decimal point, minus sign
-        // Create a character set of what we want to KEEP
-        let allowedCharacters = CharacterSet(charactersIn: "0123456789.,-")
-        
-        // Filter the string to keep only allowed characters
-        let numericString = string.unicodeScalars
-            .filter { allowedCharacters.contains($0) }
-            .map { String($0) }
-            .joined()
-        
-        // Handle European decimal format (comma as decimal separator)
-        let normalizedString = numericString.replacingOccurrences(of: ",", with: ".")
-        
-        // Convert to Double
-        return Double(normalizedString)
+        LoxoneValueParser.extractDouble(from: string)
     }
     
     // MARK: - Data Access

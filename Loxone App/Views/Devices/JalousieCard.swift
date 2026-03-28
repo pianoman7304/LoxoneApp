@@ -43,47 +43,32 @@ struct JalousieCard: View {
     }
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Header
-            HStack {
-                // Animated blind icon
-                blindIcon
-                
-                Spacer()
-                
-                // Position indicator
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("\(position)%")
-                        .font(.headline)
-                        .fontWeight(.bold)
-                        .monospacedDigit()
-                    
-                    Text(positionLabel)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+        DeviceCard(accentColor: .blue, isActive: !isFullyOpen, height: 200) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    blindIcon
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("\(position)%")
+                            .font(.headline)
+                            .fontWeight(.bold)
+                            .monospacedDigit()
+                        Text(positionLabel)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                 }
+
+                positionBar
+                Spacer()
+                controlButtons
+
+                Text(control.name)
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+                    .lineLimit(1)
             }
-            
-            // Visual position indicator
-            positionBar
-            
-            Spacer()
-            
-            // Control buttons
-            controlButtons
-            
-            // Name
-            Text(control.name)
-                .font(.subheadline)
-                .fontWeight(.medium)
-                .lineLimit(1)
         }
-        .padding()
-        .frame(height: 200)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color.secondarySystemBackground)
-        )
     }
     
     // MARK: - Blind Icon

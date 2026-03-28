@@ -51,65 +51,32 @@ struct SensorCard: View {
     }
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Header
-            HStack {
-                // Icon
-                ZStack {
-                    Circle()
-                        .fill(sensorColor.opacity(0.2))
-                        .frame(width: 44, height: 44)
-                    
-                    Image(systemName: sensorType.icon)
-                        .font(.title3)
-                        .foregroundStyle(sensorColor)
+        DeviceCard(accentColor: sensorColor, isActive: hasValue) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    DeviceCardHeader(icon: sensorType.icon, accentColor: sensorColor, isActive: hasValue)
+                    Spacer()
+                    if hasValue {
+                        Image(systemName: "chart.line.uptrend.xyaxis")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                
+
                 Spacer()
-                
-                // Trend indicator (if we had historical data)
-                if hasValue {
-                    Image(systemName: "chart.line.uptrend.xyaxis")
-                        .font(.caption)
+
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(formattedValue)
+                        .font(.system(size: 32, weight: .bold, design: .rounded))
+                        .foregroundStyle(hasValue ? .primary : .secondary)
+                    Text(sensorType.unit)
+                        .font(.headline)
                         .foregroundStyle(.secondary)
                 }
-            }
-            
-            Spacer()
-            
-            // Value display
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(formattedValue)
-                    .font(.system(size: 32, weight: .bold, design: .rounded))
-                    .foregroundStyle(hasValue ? .primary : .secondary)
-                
-                Text(sensorType.unit)
-                    .font(.headline)
-                    .foregroundStyle(.secondary)
-            }
-            
-            // Name and type
-            VStack(alignment: .leading, spacing: 2) {
-                Text(control.name)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .lineLimit(1)
-                
-                Text(sensorTypeLabel)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+
+                DeviceCardFooter(name: control.name, typeName: sensorTypeLabel)
             }
         }
-        .padding()
-        .frame(height: 180)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color.secondarySystemBackground)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(sensorColor.opacity(0.2), lineWidth: 1)
-        )
     }
     
     // MARK: - Helpers
@@ -180,71 +147,30 @@ struct DigitalSensorCard: View {
     }
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Header
-            HStack {
-                ZStack {
-                    Circle()
-                        .fill(isActive ? Color.green.opacity(0.2) : Color.secondary.opacity(0.1))
-                        .frame(width: 44, height: 44)
-                    
-                    Image(systemName: isActive ? "circle.fill" : "circle")
-                        .font(.title3)
-                        .foregroundStyle(isActive ? .green : .secondary)
+        DeviceCard(accentColor: .green, isActive: isActive) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    DeviceCardHeader(icon: isActive ? "circle.fill" : "circle", accentColor: .green, isActive: isActive)
+                    Spacer()
+                    DeviceStatusBadge(isActive ? "Active" : "Inactive", color: .green, isActive: isActive)
                 }
-                
+
                 Spacer()
-                
-                // Status
-                Text(isActive ? "Active" : "Inactive")
-                    .font(.caption)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(isActive ? .green : .secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        Capsule()
-                            .fill(isActive ? Color.green.opacity(0.1) : Color.secondary.opacity(0.1))
-                    )
-            }
-            
-            Spacer()
-            
-            // Large status indicator
-            HStack {
-                Circle()
-                    .fill(isActive ? Color.green : Color.secondary.opacity(0.3))
-                    .frame(width: 16, height: 16)
-                    .shadow(color: isActive ? .green.opacity(0.5) : .clear, radius: 4)
-                
-                Text(isActive ? "ON" : "OFF")
-                    .font(.title)
-                    .fontWeight(.bold)
-                    .foregroundStyle(isActive ? .primary : .secondary)
-            }
-            
-            // Name
-            VStack(alignment: .leading, spacing: 2) {
-                Text(control.name)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .lineLimit(1)
-                
-                Text("Digital Sensor")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+
+                HStack {
+                    Circle()
+                        .fill(isActive ? Color.green : Color.secondary.opacity(0.3))
+                        .frame(width: 16, height: 16)
+                        .shadow(color: isActive ? .green.opacity(0.5) : .clear, radius: 4)
+                    Text(isActive ? "ON" : "OFF")
+                        .font(.title)
+                        .fontWeight(.bold)
+                        .foregroundStyle(isActive ? .primary : .secondary)
+                }
+
+                DeviceCardFooter(name: control.name, typeName: "Digital Sensor")
             }
         }
-        .padding()
-        .frame(height: 180)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color.secondarySystemBackground)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(isActive ? Color.green.opacity(0.3) : Color.clear, lineWidth: 2)
-        )
     }
 }
 

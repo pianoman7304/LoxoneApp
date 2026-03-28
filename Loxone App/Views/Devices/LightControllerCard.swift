@@ -138,121 +138,66 @@ struct LightControllerCard: View {
     }
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Header
-            HStack {
-                // Icon with glow effect
-                ZStack {
-                    if isOn {
-                        Circle()
-                            .fill(Color.yellow.opacity(0.3))
-                            .frame(width: 50, height: 50)
-                            .blur(radius: 8)
+        DeviceCard(accentColor: .yellow, isActive: isOn) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    DeviceCardHeader(icon: isOn ? "lightbulb.fill" : "lightbulb", accentColor: .yellow, isActive: isOn, showGlow: true)
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(isOn ? "ON" : "OFF")
+                            .font(.caption)
+                            .fontWeight(.bold)
+                            .foregroundStyle(isOn ? .yellow : .secondary)
+                        if isOn && brightness > 0 {
+                            Text("\(brightness)%")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
                     }
-                    
-                    Circle()
-                        .fill(isOn ? Color.yellow.opacity(0.3) : Color.secondary.opacity(0.1))
-                        .frame(width: 44, height: 44)
-                    
-                    Image(systemName: isOn ? "lightbulb.fill" : "lightbulb")
-                        .font(.title3)
-                        .foregroundStyle(isOn ? .yellow : .secondary)
                 }
-                
-                Spacer()
-                
-                // Status
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(isOn ? "ON" : "OFF")
-                        .font(.caption)
-                        .fontWeight(.bold)
-                        .foregroundStyle(isOn ? .yellow : .secondary)
-                    
-                    if isOn && brightness > 0 {
-                        Text("\(brightness)%")
-                            .font(.caption2)
+
+                Spacer(minLength: 4)
+
+                if supportsDimming {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("\(displayValue)")
+                            .font(.system(size: 28, weight: .bold, design: .rounded))
+                            .foregroundStyle(isOn ? .primary : .secondary)
+                            .monospacedDigit()
+                        Text("%")
+                            .font(.title3)
                             .foregroundStyle(.secondary)
                     }
-                }
-            }
-            
-            Spacer(minLength: 4)
-            
-            // Show dimmer slider if supported, otherwise show name at top
-            if supportsDimming {
-                // Percentage display
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text("\(displayValue)")
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
-                        .foregroundStyle(isOn ? .primary : .secondary)
-                        .monospacedDigit()
-                    
-                    Text("%")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                }
-                
-                // Slider
-                Slider(
-                    value: Binding(
-                        get: { isAdjusting ? sliderValue : dimmerValue },
-                        set: { newValue in
-                            sliderValue = newValue
-                            isAdjusting = true
-                            debouncedSetValue(newValue)
-                        }
-                    ),
-                    in: 0...100,
-                    step: 1
-                ) {
-                    Text("Brightness")
-                } minimumValueLabel: {
-                    Image(systemName: "sun.min")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                } maximumValueLabel: {
-                    Image(systemName: "sun.max")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                .tint(.yellow)
-                .onAppear {
-                    sliderValue = dimmerValue
-                }
-                .onChange(of: dimmerValue) { _, newValue in
-                    if !isAdjusting {
-                        sliderValue = newValue
+
+                    Slider(
+                        value: Binding(
+                            get: { isAdjusting ? sliderValue : dimmerValue },
+                            set: { newValue in
+                                sliderValue = newValue
+                                isAdjusting = true
+                                debouncedSetValue(newValue)
+                            }
+                        ),
+                        in: 0...100, step: 1
+                    ) {
+                        Text("Brightness")
+                    } minimumValueLabel: {
+                        Image(systemName: "sun.min").font(.caption2).foregroundStyle(.secondary)
+                    } maximumValueLabel: {
+                        Image(systemName: "sun.max").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .tint(.yellow)
+                    .onAppear { sliderValue = dimmerValue }
+                    .onChange(of: dimmerValue) { _, newValue in
+                        if !isAdjusting { sliderValue = newValue }
                     }
                 }
+
+                Spacer(minLength: 4)
+                DeviceCardFooter(name: control.name, typeName: "Lights")
             }
-            
-            Spacer(minLength: 4)
-            
-            // Name
-            Text(control.name)
-                .font(.subheadline)
-                .fontWeight(.medium)
-                .lineLimit(1)
-            
-            // Type label
-            Text("Lights")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
-        .padding()
-        .frame(height: 180)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color.secondarySystemBackground)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(isOn ? Color.yellow.opacity(0.3) : Color.clear, lineWidth: 2)
-        )
-        .animation(.spring(response: 0.3), value: isOn)
-        .onTapGesture {
-            toggle()
-        }
+        .onTapGesture { toggle() }
     }
     
     // MARK: - Actions

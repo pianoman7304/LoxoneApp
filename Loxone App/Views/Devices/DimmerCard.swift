@@ -45,60 +45,27 @@ struct DimmerCard: View {
     }
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Header with toggle
-            HStack {
-                // Icon with brightness indicator
-                ZStack {
-                    Circle()
-                        .fill(isOn ? Color.yellow.opacity(0.2) : Color.secondary.opacity(0.1))
-                        .frame(width: 44, height: 44)
-                    
-                    Image(systemName: isOn ? "sun.max.fill" : "sun.max")
-                        .font(.title3)
-                        .foregroundStyle(isOn ? .yellow : .secondary)
-                }
-                
-                Spacer()
-                
-                // Toggle button
-                Button {
-                    toggleOnOff()
-                } label: {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(isOn ? Color.yellow : Color.secondary.opacity(0.5))
-                            .frame(width: 8, height: 8)
-                        
-                        Text(isOn ? "ON" : "OFF")
-                            .font(.caption)
-                            .fontWeight(.bold)
-                            .foregroundStyle(isOn ? .yellow : .secondary)
+        DeviceCard(accentColor: .yellow, isActive: isOn, height: 200) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    DeviceCardHeader(icon: isOn ? "sun.max.fill" : "sun.max", accentColor: .yellow, isActive: isOn)
+                    Spacer()
+                    Button { toggleOnOff() } label: {
+                        DeviceStatusBadge(isOn ? "ON" : "OFF", color: .yellow, isActive: isOn)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(
-                        Capsule()
-                            .fill(isOn ? Color.yellow.opacity(0.15) : Color.secondary.opacity(0.1))
-                    )
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
-            }
-            
-            // Percentage display
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("\(displayValue)")
-                    .font(.system(size: 36, weight: .bold, design: .rounded))
-                    .foregroundStyle(isOn ? .primary : .secondary)
-                    .monospacedDigit()
-                
-                Text("%")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-            }
-            
-            // Slider
-            VStack(spacing: 4) {
+
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("\(displayValue)")
+                        .font(.system(size: 36, weight: .bold, design: .rounded))
+                        .foregroundStyle(isOn ? .primary : .secondary)
+                        .monospacedDigit()
+                    Text("%")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
+
                 Slider(
                     value: Binding(
                         get: { isAdjusting ? sliderValue : currentValue },
@@ -108,56 +75,25 @@ struct DimmerCard: View {
                             debouncedSetValue(newValue)
                         }
                     ),
-                    in: 0...100,
-                    step: 1
+                    in: 0...100, step: 1
                 ) {
                     Text("Brightness")
                 } minimumValueLabel: {
-                    Image(systemName: "sun.min")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    Image(systemName: "sun.min").font(.caption2).foregroundStyle(.secondary)
                 } maximumValueLabel: {
-                    Image(systemName: "sun.max")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    Image(systemName: "sun.max").font(.caption2).foregroundStyle(.secondary)
                 }
                 .tint(.yellow)
                 .disabled(!isOn && currentValue == 0)
-                .onAppear {
-                    sliderValue = currentValue
-                }
+                .onAppear { sliderValue = currentValue }
                 .onChange(of: currentValue) { _, newValue in
-                    if !isAdjusting {
-                        sliderValue = newValue
-                    }
+                    if !isAdjusting { sliderValue = newValue }
                 }
-            }
-            
-            Spacer()
-            
-            // Name
-            VStack(alignment: .leading, spacing: 2) {
-                Text(control.name)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .lineLimit(1)
-                
-                Text("Dimmer")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+
+                Spacer()
+                DeviceCardFooter(name: control.name, typeName: "Dimmer")
             }
         }
-        .padding()
-        .frame(height: 200)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color.secondarySystemBackground)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(isOn ? Color.yellow.opacity(0.3) : Color.clear, lineWidth: 2)
-        )
-        .animation(.spring(response: 0.3), value: isOn)
     }
     
     // MARK: - Actions

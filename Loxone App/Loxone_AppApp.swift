@@ -64,24 +64,14 @@ struct SettingsWindowView: View {
     @StateObject private var userViewModel = UserViewModel()
     @StateObject private var viewModel = LoxoneViewModel()
     @Environment(\.modelContext) private var modelContext
-    
+
     var body: some View {
-        TabView {
-            ConnectionSettingsView(userViewModel: userViewModel)
-                .tabItem {
-                    Label("Connection", systemImage: "server.rack")
-                }
-            
-            NotificationSettingsView()
-                .tabItem {
-                    Label("Notifications", systemImage: "bell")
-                }
-        }
-        .frame(width: 500, height: 400)
-        .onAppear {
-            viewModel.setModelContext(modelContext)
-            userViewModel.setModelContext(modelContext)
-        }
+        SettingsView(userViewModel: userViewModel, viewModel: viewModel)
+            .frame(width: 500, height: 500)
+            .onAppear {
+                viewModel.setModelContext(modelContext)
+                userViewModel.setModelContext(modelContext)
+            }
     }
 }
 #endif

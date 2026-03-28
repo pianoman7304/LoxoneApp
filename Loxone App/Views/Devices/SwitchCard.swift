@@ -47,95 +47,33 @@ struct SwitchCard: View {
     }
     
     // MARK: - Card Content
-    
+
     private var cardContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Header
-            HStack {
-                // Icon with glow effect when on
-                ZStack {
-                    if isOn {
-                        Circle()
-                            .fill(Color.green.opacity(0.3))
-                            .frame(width: 50, height: 50)
-                            .blur(radius: 8)
-                    }
-                    
-                    Circle()
-                        .fill(isOn ? Color.green.opacity(0.2) : Color.secondary.opacity(0.1))
-                        .frame(width: 44, height: 44)
-                    
-                    Image(systemName: isOn ? "power.circle.fill" : "power.circle")
-                        .font(.title2)
-                        .foregroundStyle(isOn ? .green : .secondary)
+        DeviceCard(accentColor: .green, isActive: isOn) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    DeviceCardHeader(icon: isOn ? "power.circle.fill" : "power.circle", accentColor: .green, isActive: isOn, showGlow: true)
+                    Spacer()
+                    DeviceStatusBadge(isOn ? "ON" : "OFF", color: .green, isActive: isOn)
                 }
-                
+
                 Spacer()
-                
-                // Status indicator
-                statusBadge
+
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(isOn ? Color.green : Color.secondary.opacity(0.3))
+                        .frame(width: 12, height: 12)
+                        .shadow(color: isOn ? .green.opacity(0.5) : .clear, radius: 4)
+                    Text(isOn ? "ON" : "OFF")
+                        .font(.title2)
+                        .fontWeight(.bold)
+                        .foregroundStyle(isOn ? .primary : .secondary)
+                }
+
+                DeviceCardFooter(name: control.name, typeName: "Switch")
             }
-            
-            Spacer()
-            
-            // Large ON/OFF indicator
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(isOn ? Color.green : Color.secondary.opacity(0.3))
-                    .frame(width: 12, height: 12)
-                    .shadow(color: isOn ? .green.opacity(0.5) : .clear, radius: 4)
-                
-                Text(isOn ? "ON" : "OFF")
-                    .font(.title2)
-                    .fontWeight(.bold)
-                    .foregroundStyle(isOn ? .primary : .secondary)
-            }
-            
-            // Name
-            Text(control.name)
-                .font(.subheadline)
-                .fontWeight(.medium)
-                .lineLimit(2)
-                .foregroundStyle(.primary)
-            
-            // Type
-            Text("Switch")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
-        .padding()
-        .frame(height: 180)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color.secondarySystemBackground)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(isOn ? Color.green.opacity(0.3) : Color.clear, lineWidth: 2)
-        )
-        .animation(.spring(response: 0.3), value: isOn)
         .animation(.easeInOut(duration: 0.2), value: isToggling)
-    }
-    
-    // MARK: - Status Badge
-    
-    private var statusBadge: some View {
-        HStack(spacing: 4) {
-            Circle()
-                .fill(isOn ? Color.green : Color.secondary.opacity(0.5))
-                .frame(width: 8, height: 8)
-            
-            Text(isOn ? "ON" : "OFF")
-                .font(.caption2)
-                .fontWeight(.bold)
-                .foregroundStyle(isOn ? .green : .secondary)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(
-            Capsule()
-                .fill(isOn ? Color.green.opacity(0.1) : Color.secondary.opacity(0.1))
-        )
     }
     
     // MARK: - Actions

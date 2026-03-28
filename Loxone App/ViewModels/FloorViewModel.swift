@@ -15,11 +15,11 @@ final class FloorViewModel: ObservableObject {
     @Published var floors: [Floor] = []
     @Published var isEditing: Bool = false
     @Published var selectedFloor: Floor?
-    
-    private var modelContext: ModelContext?
-    private let loxoneService = LoxoneService.shared
-    
-    // Available icons for floors
+    @Published var errorMessage: String?
+
+    private var floorRepository: FloorRepository?
+    private let loxoneService: LoxoneService
+
     let availableIcons = [
         "house", "house.fill",
         "stairs", "arrow.up.to.line",
@@ -34,142 +34,135 @@ final class FloorViewModel: ObservableObject {
         "wrench", "gearshape",
         "questionmark.folder"
     ]
-    
+
+    init(loxoneService: LoxoneService = .shared) {
+        self.loxoneService = loxoneService
+    }
+
     func setModelContext(_ context: ModelContext) {
-        self.modelContext = context
+        self.floorRepository = FloorRepository(context: context)
         loadFloors()
     }
-    
+
     // MARK: - Load
-    
+
     func loadFloors() {
-        guard let context = modelContext else { return }
-        
-        let descriptor = FetchDescriptor<Floor>(
-            sortBy: [SortDescriptor(\.order)]
-        )
-        
-        floors = (try? context.fetch(descriptor)) ?? []
-        
-        // Create default floors if none exist
-        if floors.isEmpty {
-            createDefaultFloors()
+        guard let repo = floorRepository else { return }
+        do {
+            floors = try repo.all()
+            if floors.isEmpty {
+                floors = try repo.createDefaultFloors()
+            }
+        } catch {
+            errorMessage = "Failed to load floors: \(error.localizedDescription)"
         }
     }
-    
+
     // MARK: - Create
-    
-    func createDefaultFloors() {
-        guard let context = modelContext else { return }
-        
-        let defaultFloors = Floor.createDefaultFloors()
-        for floor in defaultFloors {
-            context.insert(floor)
-        }
-        
-        try? context.save()
-        loadFloors()
-    }
-    
+
     func createFloor(name: String, icon: String) {
-        guard let context = modelContext else { return }
-        
-        // Find max order (excluding unassigned which is 999)
-        let maxOrder = floors.filter { $0.order < 999 }.map(\.order).max() ?? -1
-        
-        let floor = Floor(name: name, order: maxOrder + 1, icon: icon)
-        context.insert(floor)
-        
-        try? context.save()
-        loadFloors()
+        guard let repo = floorRepository else { return }
+        do {
+            let maxOrder = floors.filter { $0.order < 999 }.map(\.order).max() ?? -1
+            _ = try repo.create(name: name, order: maxOrder + 1, icon: icon)
+            loadFloors()
+        } catch {
+            errorMessage = "Failed to create floor: \(error.localizedDescription)"
+        }
     }
-    
+
     // MARK: - Update
-    
+
     func updateFloor(_ floor: Floor, name: String, icon: String) {
-        floor.name = name
-        floor.icon = icon
-        try? modelContext?.save()
-        loadFloors()
+        guard let repo = floorRepository else { return }
+        do {
+            try repo.update(floor, name: name, icon: icon)
+            loadFloors()
+        } catch {
+            errorMessage = "Failed to update floor: \(error.localizedDescription)"
+        }
     }
-    
+
     // MARK: - Delete
-    
+
     func deleteFloor(_ floor: Floor) {
+        guard let repo = floorRepository else { return }
         guard !floor.isUnassigned else { return }
-        
-        // Move rooms to unassigned
+
         if let unassigned = floors.first(where: { $0.isUnassigned }) {
             for roomUUID in floor.roomUUIDs {
                 unassigned.addRoom(roomUUID)
             }
         }
-        
-        modelContext?.delete(floor)
-        try? modelContext?.save()
-        loadFloors()
+
+        do {
+            try repo.delete(floor)
+            loadFloors()
+        } catch {
+            errorMessage = "Failed to delete floor: \(error.localizedDescription)"
+        }
     }
-    
+
     // MARK: - Room Assignment
-    
+
     func assignRoom(_ roomUUID: String, to floor: Floor) {
-        // Remove from all floors first
-        for f in floors {
-            f.removeRoom(roomUUID)
+        guard let repo = floorRepository else { return }
+        do {
+            try repo.assignRoom(roomUUID, to: floor, allFloors: floors)
+            loadFloors()
+        } catch {
+            errorMessage = "Failed to assign room: \(error.localizedDescription)"
         }
-        
-        // Add to target floor
-        floor.addRoom(roomUUID)
-        try? modelContext?.save()
-        loadFloors()
     }
-    
+
     func unassignRoom(_ roomUUID: String, from floor: Floor) {
-        floor.removeRoom(roomUUID)
-        
-        // Add to unassigned
-        if let unassigned = floors.first(where: { $0.isUnassigned }) {
-            unassigned.addRoom(roomUUID)
+        guard let repo = floorRepository else { return }
+        do {
+            try repo.removeRoom(roomUUID, from: floor)
+            if let unassigned = floors.first(where: { $0.isUnassigned }) {
+                try repo.addRoom(roomUUID, to: unassigned)
+            }
+            loadFloors()
+        } catch {
+            errorMessage = "Failed to unassign room: \(error.localizedDescription)"
         }
-        
-        try? modelContext?.save()
-        loadFloors()
     }
-    
+
     // MARK: - Reordering
-    
+
     func moveFloor(from source: IndexSet, to destination: Int) {
         var editableFloors = floors.filter { !$0.isUnassigned }
         editableFloors.move(fromOffsets: source, toOffset: destination)
-        
+
         for (index, floor) in editableFloors.enumerated() {
             floor.order = index
         }
-        
-        try? modelContext?.save()
-        loadFloors()
+
+        do {
+            try floorRepository?.save()
+            loadFloors()
+        } catch {
+            errorMessage = "Failed to reorder floors: \(error.localizedDescription)"
+        }
     }
-    
+
     // MARK: - Room Helpers
-    
+
     func getRooms(for floor: Floor) -> [LoxoneRoom] {
         let allRooms = loxoneService.getRooms()
-        
         if floor.isUnassigned {
-            // Return rooms not assigned to any floor
             let assignedRooms = Set(floors.filter { !$0.isUnassigned }.flatMap { $0.roomUUIDs })
             return allRooms.filter { !assignedRooms.contains($0.uuid) }
         }
-        
         return allRooms.filter { floor.containsRoom($0.uuid) }
     }
-    
+
     func getUnassignedRooms() -> [LoxoneRoom] {
         let allRooms = loxoneService.getRooms()
         let assignedRooms = Set(floors.filter { !$0.isUnassigned }.flatMap { $0.roomUUIDs })
         return allRooms.filter { !assignedRooms.contains($0.uuid) }
     }
-    
+
     func getRoomCount(for floor: Floor) -> Int {
         if floor.isUnassigned {
             return getUnassignedRooms().count
