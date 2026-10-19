@@ -233,3 +233,20 @@ input[type='range'] { width: 100%; height: var(--tap); accent-color: var(--accen
 .card[data-pending='true'] .card-value { opacity: 0.6; }
 .chevron { pointer-events: none; }
 .card[data-nav='true'] .card-main { padding-right: calc(var(--s-4) + 12px); }
+
+/* ---------- room rows (P0-5a), floor pickers (P0-5b) ---------- */
+.row .title { overflow-wrap: normal; word-break: normal; hyphens: auto; }
+.row .meta { white-space: normal; }
+.room-row { flex-wrap: wrap; }
+.room-row .grow { flex: 1 1 40%; min-width: 40%; }
+.room-row .chips { flex: 0 1 auto; margin-left: auto; }
+@media (max-width: 599px) {
+  .room-row .chips { order: 3; flex-basis: 100%; justify-content: flex-start; margin-left: 0; }
+  .room-row .chips:empty { display: none; }
+}
+.seg-full { display: flex; width: 100%; }
+.seg-full button { flex: 1; min-width: 0; }
+.assign-row { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2) 0; }
+.assign-row + .assign-row { border-top: 1px solid var(--border); }
+.sheet-tall { max-height: min(86vh, 720px); }
+.sheet-scroll { overflow-y: auto; flex: 1; min-height: 0; }

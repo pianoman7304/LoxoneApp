@@ -558,7 +558,7 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
         setState(u, Number((num(u) + (goal - num(u)) * 0.3).toFixed(2)));
       }
     }
-    const motion = Object.values(controls).find((x) => x.name === 'Bewegung Eingang');
+    const motion = Object.values(controls).find((x) => x.name === 'Bewegung Entrée');
     if (motion && Math.random() < 0.15) { const a = st(motion, 'active'); setState(a, num(a) ? 0 : 1); }
   };
   const tickTimer = o.tick ? setInterval(tick, o.tickMs) : undefined;
@@ -568,7 +568,7 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
     const url = decodeURIComponent((req.url ?? '/').split('?')[0]);
     const send = (body: string, type = 'application/json') => { res.writeHead(200, { 'content-type': type }); res.end(body); };
     const ll = (control: string, value: unknown) => send(JSON.stringify({ LL: { control, value, Code: '200' } }));
-    // test hooks (used by Playwright): /__mock/kick?code=1006, /__mock/set?name=Licht%20Wohnzimmer&state=activeMoods&v=[2]
+    // test hooks (used by Playwright): /__mock/kick?code=1006, /__mock/set?name=Licht%20Wohnen&state=activeMoods&v=[2]
     if (url.startsWith('/__mock/')) {
       const q = new URL(req.url ?? '/', 'http://x').searchParams;
       if (url === '/__mock/kick') { for (const c of clients) { const code = Number(q.get('code') ?? 1006); if (code === 1006) c.ws.terminate(); else c.ws.close(code, 'kick'); } return send('{"ok":true}'); }

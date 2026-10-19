@@ -3,6 +3,7 @@ import { createSecretStore, type SecretStore } from '../lib/secrets';
 import type { ConnectionState } from '../lib/loxone/session';
 import type { StoredAuth } from '../lib/loxone/session';
 import { DEFAULT_MINISERVER_TZ } from '../lib/loxone/tz';
+import type { PersistedMap } from '../lib/house/mapping';
 import type { FloorId } from '../lib/loxone/floors';
 import type { StructureModel } from '../lib/loxone/structure';
 
@@ -15,14 +16,35 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark';
   /** IANA zone of the Miniserver's clock (V1 statistics, local-midnight boundaries, override timers) */
   miniserverTz: string;
+  /** the user closed the first-run "Assign floors" sheet */
+  floorsPromptDismissed: boolean;
+  house: HouseSettings;
+}
+
+export interface HouseSettings {
+  renderer: 'auto' | '3d' | '2d';
+  mode: 'lights' | 'climate' | 'shading' | 'security';
+  level: 'all' | 'UG' | 'EG' | 'OG';
+  /** modelRoomId -> Loxone room (uuid + name), null = explicitly "not a Loxone room". Only manual choices live here. */
+  map: PersistedMap;
+  /** the performance probe switched to 2D; remembered until the user picks 3D again */
+  perfFallback: boolean;
 }
 export interface Toast { id: number; text: string; kind: 'info' | 'error' | 'success' }
 export interface BridgeDefaults { host: string; port: number; tls: boolean; user: string; serial: string; readOnly: boolean; mock: boolean }
 
-export const defaultSettings: Settings = { readOnly: false, favourites: null, pinnedRooms: null, floorOverrides: {}, theme: 'system', miniserverTz: DEFAULT_MINISERVER_TZ };
+export const defaultSettings: Settings = { readOnly: false, favourites: null, pinnedRooms: null, floorOverrides: {}, theme: 'system', miniserverTz: DEFAULT_MINISERVER_TZ, floorsPromptDismissed: false, house: { renderer: 'auto', mode: 'lights', level: 'all', map: {}, perfFallback: false } };
 
 function load<T>(key: string, fallback: T): T {
-  try { const s = localStorage.getItem(key); return s ? { ...fallback, ...JSON.parse(s) } : fallback; } catch { return fallback; }
+  try {
+    const s = localStorage.getItem(key);
+    if (!s) return fallback;
+    const parsed = JSON.parse(s);
+    const merged = { ...fallback, ...parsed } as Record<string, unknown>;
+    // nested defaults (settings saved before a field existed)
+    if (parsed && typeof parsed.house === 'object' && (fallback as Record<string, unknown>).house) merged.house = { ...(fallback as Record<string, any>).house, ...parsed.house };
+    return merged as T;
+  } catch { return fallback; }
 }
 export function persist(key: string, value: unknown): void {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage unavailable */ }
@@ -42,6 +64,7 @@ export interface AppState {
   loggingIn: boolean;
   loginError: string | null;
   setSettings(p: Partial<Settings>): void;
+  setHouse(p: Partial<HouseSettings>): void;
   toast(text: string, kind?: Toast['kind']): void;
   dismissToast(id: number): void;
 }
@@ -60,6 +83,7 @@ export const useApp = create<AppState>((set, get) => ({
   loggingIn: false,
   loginError: null,
   setSettings: (p) => { const s = { ...get().settings, ...p }; persist('lox.settings.v1', s); set({ settings: s }); },
+  setHouse: (p) => { const s = { ...get().settings, house: { ...get().settings.house, ...p } }; persist('lox.settings.v1', s); set({ settings: s }); },
   toast: (text, kind = 'info') => {
     const id = toastId++;
     set((st) => ({ toasts: [...st.toasts.slice(-2), { id, text, kind }] }));

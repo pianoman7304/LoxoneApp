@@ -44,8 +44,11 @@ export function buildFixture(): Fixture {
   const catIds: Record<string, string> = {};
   const byType = new Map<string, LoxControl[]>();
 
-  const addRoom = (name: string) => { const u = uid(); rooms[u] = { uuid: u, name, image: `${u}.svg`, defaultRating: 0, isFavorite: false, type: 0 }; roomIds[name] = u; };
-  for (const n of ['Keller', 'Waschküche', 'Technik', 'Fitness', 'Wohnzimmer', 'Küche', 'Esszimmer', 'Eingang', 'Büro', 'Schlafzimmer', 'Kinderzimmer 1', 'Kinderzimmer 2', 'Bad OG', 'Ankleide', 'Terrasse', 'Garage']) addRoom(n);
+  /** Loxone names as they appear in the real house; two are deliberately "dirty" to exercise the fuzzy matcher (level prefix + trailing space, slash-joined). */
+  const DISPLAY: Record<string, string> = { Wohnen: 'EG Wohnen ', Büro: 'Büro/Geräte' };
+  // 'Abstellraum' has no name hint and no 3D geometry: it exercises the first-run "Assign floors" sheet
+  const addRoom = (name: string) => { const u = uid(); rooms[u] = { uuid: u, name: DISPLAY[name] ?? name, image: `${u}.svg`, defaultRating: 0, isFavorite: false, type: 0 }; roomIds[name] = u; };
+  for (const n of ['Hallenbad', 'Waschen', 'Technik', 'Sauna', 'Wohnen', 'Küche', 'Essen', 'Entrée', 'Büro', 'Eltern', 'Zimmer 1', 'Zimmer 2', 'Bad', 'DU/WC', 'Hobbyraum 1', 'Terrasse', 'Garage', 'Abstellraum']) addRoom(n);
 
   const addCat = (name: string, type: string, color: string) => { const u = uid(); cats[u] = { uuid: u, name, image: `${u}.svg`, type, color, defaultRating: 0, isFavorite: false }; catIds[name] = u; };
   addCat('Beleuchtung', 'lights', '#FFCF00');
@@ -72,7 +75,7 @@ export function buildFixture(): Fixture {
     return ctl;
   }
 
-  const lightRooms = ['Keller', 'Waschküche', 'Technik', 'Fitness', 'Wohnzimmer', 'Küche', 'Esszimmer', 'Eingang', 'Büro', 'Schlafzimmer', 'Kinderzimmer 1', 'Kinderzimmer 2', 'Bad OG', 'Ankleide', 'Terrasse', 'Garage'];
+  const lightRooms = ['Hallenbad', 'Waschen', 'Technik', 'Sauna', 'Wohnen', 'Küche', 'Essen', 'Entrée', 'Büro', 'Eltern', 'Zimmer 1', 'Zimmer 2', 'Bad', 'DU/WC', 'Hobbyraum 1', 'Terrasse', 'Garage', 'Abstellraum'];
   for (const r of lightRooms) {
     add({
       name: `Licht ${r}`, type: 'LightControllerV2', room: roomIds[r], cat: catIds['Beleuchtung'],
@@ -86,24 +89,24 @@ export function buildFixture(): Fixture {
       },
     });
   }
-  add({ name: 'Stehlampe', type: 'Dimmer', room: roomIds['Wohnzimmer'], cat: catIds['Beleuchtung'], details: { format: '%.0f%%' }, states: { position: state('num', 0), min: state('num', 0), max: state('num', 100), step: state('num', 1) } });
-  add({ name: 'Leselicht', type: 'Dimmer', room: roomIds['Schlafzimmer'], cat: catIds['Beleuchtung'], details: { format: '%.0f%%' }, states: { position: state('num', 0), min: state('num', 0), max: state('num', 100), step: state('num', 1) } });
+  add({ name: 'Stehlampe', type: 'Dimmer', room: roomIds['Wohnen'], cat: catIds['Beleuchtung'], details: { format: '%.0f%%' }, states: { position: state('num', 0), min: state('num', 0), max: state('num', 100), step: state('num', 1) } });
+  add({ name: 'Leselicht', type: 'Dimmer', room: roomIds['Eltern'], cat: catIds['Beleuchtung'], details: { format: '%.0f%%' }, states: { position: state('num', 0), min: state('num', 0), max: state('num', 100), step: state('num', 1) } });
   add({ name: 'Gartenlicht', type: 'Switch', room: roomIds['Terrasse'], cat: catIds['Beleuchtung'], states: { active: state('num', 0) } });
   add({ name: 'Steckdose Büro', type: 'Switch', room: roomIds['Büro'], cat: catIds['Energie'], states: { active: state('num', 1) } });
 
-  const blindRooms: [string, string][] = [['Wohnzimmer', 'Beschattung Süd'], ['Wohnzimmer', 'Beschattung Terrasse'], ['Küche', 'Beschattung Küche'], ['Büro', 'Beschattung Büro'], ['Schlafzimmer', 'Beschattung Schlafzimmer'], ['Kinderzimmer 1', 'Beschattung Kinderzimmer 1'], ['Kinderzimmer 2', 'Beschattung Kinderzimmer 2']];
+  const blindRooms: [string, string][] = [['Wohnen', 'Beschattung Süd'], ['Wohnen', 'Beschattung Terrasse'], ['Küche', 'Beschattung Küche'], ['Büro', 'Beschattung Büro'], ['Eltern', 'Beschattung Eltern'], ['Zimmer 1', 'Beschattung Zimmer 1'], ['Zimmer 2', 'Beschattung Zimmer 2']];
   for (const [r, n] of blindRooms) {
     add({ name: n, type: 'Jalousie', room: roomIds[r], cat: catIds['Beschattung'], details: { isAutomatic: true, animation: 0, hasHistory: true }, states: { up: state('num', 0), down: state('num', 0), position: state('num', 0.15), shadePosition: state('num', 0), autoActive: state('num', 1), locked: state('num', 0), safetyActive: state('num', 0) } });
   }
 
-  const climateRooms: [string, number][] = [['Wohnzimmer', 21.5], ['Küche', 21.0], ['Esszimmer', 21.0], ['Büro', 22.0], ['Schlafzimmer', 18.5], ['Kinderzimmer 1', 20.5], ['Kinderzimmer 2', 20.5], ['Bad OG', 23.0], ['Eingang', 19.5], ['Ankleide', 19.0]];
+  const climateRooms: [string, number][] = [['Wohnen', 21.5], ['Küche', 21.0], ['Essen', 21.0], ['Büro', 22.0], ['Eltern', 18.5], ['Zimmer 1', 20.5], ['Zimmer 2', 20.5], ['Bad', 23.0], ['Entrée', 19.5], ['DU/WC', 19.0]];
   for (const [r, t] of climateRooms) {
     add({ name: `Raumregler ${r}`, type: 'IRoomControllerV2', room: roomIds[r], cat: catIds['Klima'], details: { format: '%.1f°', timeBase: 0 }, states: { tempActual: state('num', t - 0.4), tempTarget: state('num', t), comfortTemperature: state('num', t), comfortTemperatureOffset: state('num', 0), activeMode: state('num', 1), operatingMode: state('num', 0), openWindow: state('num', 0), overrideReason: state('num', 0), overrideEntries: state('text', '[]'), prepareState: state('num', 0) } });
   }
 
-  const sensorRooms = ['Keller', 'Technik', 'Wohnzimmer', 'Küche', 'Büro', 'Schlafzimmer', 'Kinderzimmer 1', 'Kinderzimmer 2', 'Bad OG', 'Terrasse'];
+  const sensorRooms = ['Hallenbad', 'Technik', 'Wohnen', 'Küche', 'Büro', 'Eltern', 'Zimmer 1', 'Zimmer 2', 'Bad', 'Terrasse'];
   sensorRooms.forEach((r, i) => {
-    const base = r === 'Terrasse' ? 12.5 : r === 'Keller' ? 16 : 20.5 + (i % 3) * 0.4;
+    const base = r === 'Terrasse' ? 12.5 : r === 'Hallenbad' ? 16 : 20.5 + (i % 3) * 0.4;
     add({
       name: `Temperatur ${r}`, type: 'InfoOnlyAnalog', room: roomIds[r], cat: catIds['Sensoren'], details: { format: '%.1f°' },
       states: { value: state('num', base) },
@@ -115,7 +118,7 @@ export function buildFixture(): Fixture {
       statistic: { frequency: 3, outputs: [{ id: 0, name: 'Luftfeuchte', format: '%.0f%%', uuid: uid(), visuType: 0 }] },
     });
   });
-  for (const r of ['Wohnzimmer', 'Büro', 'Schlafzimmer', 'Kinderzimmer 1']) {
+  for (const r of ['Wohnen', 'Büro', 'Eltern', 'Zimmer 1']) {
     add({
       name: `CO₂ ${r}`, type: 'InfoOnlyAnalog', room: roomIds[r], cat: catIds['Sensoren'], details: { format: '%.0f ppm' },
       states: { value: state('num', 620) },
@@ -123,7 +126,7 @@ export function buildFixture(): Fixture {
     });
   }
   add({ name: 'Helligkeit Terrasse', type: 'InfoOnlyAnalog', room: roomIds['Terrasse'], cat: catIds['Sensoren'], details: { format: '%.0f lx' }, states: { value: state('num', 18400) } });
-  add({ name: 'Bewegung Eingang', type: 'InfoOnlyDigital', room: roomIds['Eingang'], cat: catIds['Sicherheit'], details: { text: { on: 'Bewegung', off: 'Ruhig' } }, states: { active: state('num', 0) } });
+  add({ name: 'Bewegung Entrée', type: 'InfoOnlyDigital', room: roomIds['Entrée'], cat: catIds['Sicherheit'], details: { text: { on: 'Bewegung', off: 'Ruhig' } }, states: { active: state('num', 0) } });
 
   // Meters with statisticV2
   add({
@@ -145,12 +148,12 @@ export function buildFixture(): Fixture {
     ] },
   });
 
-  for (const [r, n] of [['Wohnzimmer', 'Fenster Wohnzimmer'], ['Küche', 'Fenster Küche'], ['Schlafzimmer', 'Fenster Schlafzimmer'], ['Büro', 'Fenster Büro'], ['Bad OG', 'Dachfenster Bad']] as const) {
+  for (const [r, n] of [['Wohnen', 'Fenster Wohnen'], ['Küche', 'Fenster Küche'], ['Eltern', 'Fenster Eltern'], ['Büro', 'Fenster Büro'], ['Bad', 'Dachfenster Bad']] as const) {
     add({ name: n, type: 'Window', room: roomIds[r], cat: catIds['Zugang'], details: { type: 0 }, states: { position: state('num', 0), direction: state('num', 0), targetPosition: state('num', 0), lockedReason: state('text', '') } });
   }
   add({ isSecured: true, name: 'Garagentor', type: 'Gate', room: roomIds['Garage'], cat: catIds['Zugang'], details: { animation: 0 }, states: { position: state('num', 0), active: state('num', 0), preventOpen: state('num', 0), preventClose: state('num', 0) } });
-  add({ isSecured: true, name: 'Alarmanlage', type: 'Alarm', room: roomIds['Eingang'], cat: catIds['Sicherheit'], details: { presenceConnected: true }, states: { armed: state('num', 0), level: state('num', 0), nextLevel: state('num', 0), armedAt: state('num', 0), startTime: state('num', 0) } });
-  add({ name: 'Türklingel Gong', type: 'Pushbutton', room: roomIds['Eingang'], cat: catIds['Zugang'], states: { active: state('num', 0) } });
+  add({ isSecured: true, name: 'Alarmanlage', type: 'Alarm', room: roomIds['Entrée'], cat: catIds['Sicherheit'], details: { presenceConnected: true }, states: { armed: state('num', 0), level: state('num', 0), nextLevel: state('num', 0), armedAt: state('num', 0), startTime: state('num', 0) } });
+  add({ name: 'Türklingel Gong', type: 'Pushbutton', room: roomIds['Entrée'], cat: catIds['Zugang'], states: { active: state('num', 0) } });
   add({ name: 'Garagentor Taster', type: 'Pushbutton', room: roomIds['Garage'], cat: catIds['Zugang'], states: { active: state('num', 0) } });
   add({ name: 'Heizungsstatus', type: 'TextState', room: roomIds['Technik'], cat: catIds['Sensoren'], details: {}, states: { textAndIcon: state('text', 'Wärmepumpe: Heizbetrieb 35 °C') } });
   add({ name: 'Wetter', type: 'TextState', room: roomIds['Terrasse'], cat: catIds['Sensoren'], details: {}, states: { textAndIcon: state('text', 'Leicht bewölkt, 13 °C') } });

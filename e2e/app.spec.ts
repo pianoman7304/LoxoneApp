@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { card, gotoTab, loginDemo, mockGet, mockSet, openDevice } from './helpers';
 
 test.beforeEach(async () => {
-  await mockSet('Licht Wohnzimmer', 'activeMoods', '[778]');
+  await mockSet('Licht Wohnen', 'activeMoods', '[778]');
 });
 
 test('login flow connects to the mock and renders Home', async ({ page }) => {
@@ -27,7 +27,7 @@ test('wrong password shows an error and stays on the login screen', async ({ pag
 
 test('toggling a light round-trips through the mock', async ({ page }) => {
   await loginDemo(page);
-  const c = card(page, 'Licht Wohnzimmer');
+  const c = card(page, 'Licht Wohnen');
   await expect(c.getByTestId('card-value')).toHaveText('Off');
   await c.locator('.card-main').click();
   await expect(c.getByTestId('card-value')).toHaveText('Hell'); // 777 = all on -> mood "Hell"
@@ -41,9 +41,9 @@ test('toggling a light round-trips through the mock', async ({ page }) => {
 
 test('state changes made elsewhere appear without interaction', async ({ page }) => {
   await loginDemo(page);
-  const c = card(page, 'Licht Wohnzimmer');
+  const c = card(page, 'Licht Wohnen');
   await expect(c.getByTestId('card-value')).toHaveText('Off');
-  await mockSet('Licht Wohnzimmer', 'activeMoods', '[2]');
+  await mockSet('Licht Wohnen', 'activeMoods', '[2]');
   await expect(c.getByTestId('card-value')).toHaveText('Gemütlich');
 });
 
@@ -52,23 +52,23 @@ test('rooms are grouped by floor with live summaries', async ({ page }) => {
   await gotoTab(page, 'Rooms');
   await expect(page.getByRole('heading', { name: 'Rooms', level: 1 })).toBeVisible();
   const order = await page.locator('[data-testid^="floor-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
-  expect(order).toEqual(['floor-OG', 'floor-EG', 'floor-UG', 'floor-AUSSEN']);
-  await expect(page.getByTestId('floor-UG').getByText('Keller')).toBeVisible();
-  await expect(page.getByTestId('floor-EG').getByText('Wohnzimmer')).toBeVisible();
-  await expect(page.getByTestId('floor-OG').getByText('Schlafzimmer')).toBeVisible();
+  expect(order).toEqual(['floor-OG', 'floor-EG', 'floor-UG', 'floor-AUSSEN', 'floor-OTHER']);
+  await expect(page.getByTestId('floor-UG').getByText('Hallenbad')).toBeVisible();
+  await expect(page.getByTestId('floor-EG').getByText('Wohnen')).toBeVisible();
+  await expect(page.getByTestId('floor-OG').getByText('Eltern')).toBeVisible();
   // live summary: temperature chip on a room row
   await expect(page.getByTestId('floor-EG').getByTestId('room-row').first().locator('.chip').first()).toContainText('°');
-  await page.getByTestId('floor-EG').getByText('Wohnzimmer').click();
-  await expect(page.getByRole('heading', { name: 'Wohnzimmer', level: 1 })).toBeVisible();
-  await expect(card(page, 'Licht Wohnzimmer')).toBeVisible();
+  await page.getByTestId('floor-EG').getByText('Wohnen').click();
+  await expect(page.getByRole('heading', { name: 'Wohnen', level: 1 })).toBeVisible();
+  await expect(card(page, 'Licht Wohnen')).toBeVisible();
 });
 
 test('sensor detail renders a chart from Miniserver statistics', async ({ page }) => {
   await loginDemo(page);
   await gotoTab(page, 'Search');
-  await page.getByTestId('search-input').fill('Temperatur Wohnzimmer');
+  await page.getByTestId('search-input').fill('Temperatur Wohnen');
   await page.getByTestId('search-result').first().click();
-  await expect(page.getByRole('heading', { name: 'Temperatur Wohnzimmer', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Temperatur Wohnen', level: 1 })).toBeVisible();
   await expect(page.locator('.chart-host canvas').first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('chart-source')).toContainText('Miniserver statistics');
   await page.getByRole('button', { name: '7D', exact: true }).click();
@@ -124,7 +124,7 @@ test('read-only mode blocks device commands', async ({ page }) => {
   await expect(page.getByTestId('readonly-switch')).toHaveAttribute('aria-checked', 'true');
   const before: string[] = await mockGet('/__mock/commands');
   await page.getByRole('link', { name: 'Home' }).first().click();
-  await card(page, 'Licht Wohnzimmer').locator('.card-main').click();
+  await card(page, 'Licht Wohnen').locator('.card-main').click();
   await expect(page.locator('.toast').first()).toContainText(/read-only/i);
   const after: string[] = await mockGet('/__mock/commands');
   expect(after.length).toBe(before.length);
@@ -148,9 +148,9 @@ test('app starts instantly from cache and shows stale data while reconnecting', 
 
 test.describe('command semantics (P0-1, P0-2, P0-3)', () => {
   test('thermostat +/- sends a temporary setComfortModeTemp from the comfort setpoint, never the permanent one', async ({ page }) => {
-    for (const [st, v] of [['comfortTemperature', 21.5], ['comfortTemperatureOffset', 0], ['activeMode', 0], ['tempTarget', 17], ['overrideEntries', '[]']] as const) await mockSet('Raumregler Wohnzimmer', st, v);
+    for (const [st, v] of [['comfortTemperature', 21.5], ['comfortTemperatureOffset', 0], ['activeMode', 0], ['tempTarget', 17], ['overrideEntries', '[]']] as const) await mockSet('Raumregler Wohnen', st, v);
     await loginDemo(page);
-    await openDevice(page, 'Raumregler Wohnzimmer');
+    await openDevice(page, 'Raumregler Wohnen');
     await expect(page.getByTestId('target-temp')).toHaveText('21.5°');
     await expect(page.getByTestId('irc-mode')).toHaveText('Economy');
     await page.getByTestId('irc-plus').click();
@@ -166,17 +166,17 @@ test.describe('command semantics (P0-1, P0-2, P0-3)', () => {
     const log2: string[] = await mockGet('/__mock/commands');
     expect(log2.some((l) => /\/override\/1\/\d+$/.test(l))).toBeTruthy();
     expect(log2.some((l) => l.endsWith('/stopOverride'))).toBeTruthy();
-    for (const [st, v] of [['comfortTemperatureOffset', 0], ['activeMode', 1], ['tempTarget', 21.5]] as const) await mockSet('Raumregler Wohnzimmer', st, v);
+    for (const [st, v] of [['comfortTemperatureOffset', 0], ['activeMode', 1], ['tempTarget', 21.5]] as const) await mockSet('Raumregler Wohnen', st, v);
   });
 
   test('only toggle controls toggle on tap; blinds open their detail without moving', async ({ page }) => {
     await loginDemo(page);
     await page.goto('/rooms');
-    await page.getByTestId('floor-EG').getByText('Wohnzimmer').click();
+    await page.getByTestId('floor-EG').getByText('Wohnen').click();
     const blind = card(page, 'Beschattung Süd');
     await expect(blind).toHaveAttribute('data-nav', 'true');
     await expect(blind.locator('.chevron')).toBeVisible();
-    await expect(card(page, 'Licht Wohnzimmer').locator('.chevron')).toHaveCount(0);
+    await expect(card(page, 'Licht Wohnen').locator('.chevron')).toHaveCount(0);
     const before: string[] = await mockGet('/__mock/commands');
     await blind.locator('.card-main').click();
     await expect(page).toHaveURL(/\/device\//);
@@ -188,7 +188,7 @@ test.describe('command semantics (P0-1, P0-2, P0-3)', () => {
 
   test('a second tap while a command is pending is ignored (no double toggle)', async ({ page }) => {
     await loginDemo(page);
-    const c = card(page, 'Licht Wohnzimmer');
+    const c = card(page, 'Licht Wohnen');
     await expect(c.getByTestId('card-value')).toHaveText('Off');
     const before: string[] = await mockGet('/__mock/commands');
     await mockGet('/__mock/latency?ms=1200');
@@ -255,5 +255,41 @@ test.describe('secured controls and sign-out (P0-4, P0-10)', () => {
     await page.getByTestId('sign-out').click();
     await expect(page.getByTestId('login-form')).toBeVisible();
     await expect.poll(async () => (await mockGet('/__mock/tokens')).count as number, { timeout: 8000 }).toBeLessThan(before);
+  });
+});
+
+test.describe('real room names and floors (P0-7)', () => {
+  test('floors come from the house model first: the Entrée is in the basement although its name says EG', async ({ page }) => {
+    await loginDemo(page);
+    await gotoTab(page, 'Rooms');
+    await expect(page.getByTestId('floor-UG').getByText('Entrée')).toBeVisible();
+    await expect(page.getByTestId('floor-EG').getByText('Entrée')).toHaveCount(0);
+    await expect(page.getByTestId('floor-EG').getByText('EG Wohnen')).toBeVisible();
+    await expect(page.getByTestId('floor-OG').getByText('Zimmer 1')).toBeVisible();
+    await expect(page.getByTestId('floor-AUSSEN').getByText('Terrasse')).toBeVisible();
+  });
+
+  test('rooms nobody can place get the "Assign floors" sheet instead of a silent Other', async ({ page }) => {
+    await loginDemo(page, { floorsPrompt: true });
+    await gotoTab(page, 'Rooms');
+    const sheet = page.getByTestId('assign-floors');
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByText('Abstellraum')).toBeVisible();
+    await sheet.getByRole('group', { name: 'Floor for Abstellraum' }).getByRole('button', { name: 'UG' }).click();
+    await page.getByTestId('assign-done').click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByTestId('floor-UG').getByText('Abstellraum')).toBeVisible();
+    await expect(page.getByTestId('assign-floors-cta')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('floor-UG').getByText('Abstellraum')).toBeVisible();
+    await expect(page.getByTestId('assign-floors')).toHaveCount(0); // not shown again
+  });
+
+  test('room names do not break per character on a phone', async ({ page }) => {
+    await loginDemo(page);
+    await gotoTab(page, 'Rooms');
+    const title = page.getByTestId('floor-OG').getByText('Zimmer 1').first();
+    const box = await title.boundingBox();
+    expect(box!.height).toBeLessThan(30); // one line
   });
 });

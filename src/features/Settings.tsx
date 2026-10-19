@@ -3,11 +3,14 @@ import { useApp } from '../app/appStore';
 import { connection } from '../app/connection';
 import { PageHead } from '../components/PageHead';
 import { validUntilToDate } from '../lib/loxone/auth';
-import { FLOOR_DEFS, type FloorId, guessFloor } from '../lib/loxone/floors';
+import { useHouseMapping, setFloor } from '../app/house';
+import { FloorPicker } from '../components/FloorPicker';
+import { resolveFloor } from '../lib/loxone/floors';
 
 export function Settings() {
   const { profile, settings, bridge, conn, model } = useApp();
   const nav = useNavigate();
+  const { levels } = useHouseMapping();
   const forced = !!bridge?.readOnly;
   const theme = settings.theme;
   const setTheme = (t: typeof theme) => {
@@ -47,17 +50,17 @@ export function Settings() {
       {model && (
         <div className="panel">
           <h3>Floors</h3>
-          <p className="note" style={{ marginBottom: 'var(--s-3)' }}>The Miniserver has no floors. Rooms are assigned automatically from their names; change them here.</p>
+          <p className="note" style={{ marginBottom: 'var(--s-3)' }}>The Miniserver has no floors. They come from your choice here, otherwise from the House model, otherwise from the room name.</p>
           <div className="stack">
-            {model.rooms.map((r) => (
-              <div className="row" key={r.uuid} style={{ padding: 0, minHeight: 48 }}>
-                <span className="grow">{r.name}</span>
-                <select className="input" style={{ width: 130 }} aria-label={`Floor for ${r.name}`} value={settings.floorOverrides[r.uuid] ?? guessFloor(r.name)}
-                  onChange={(e) => useApp.getState().setSettings({ floorOverrides: { ...settings.floorOverrides, [r.uuid]: e.target.value as FloorId } })}>
-                  {FLOOR_DEFS.map((f) => <option key={f.id} value={f.id}>{f.short} {f.name}</option>)}
-                </select>
-              </div>
-            ))}
+            {model.rooms.map((r) => {
+              const res = resolveFloor(r, { overrides: settings.floorOverrides, levels });
+              return (
+                <div className="assign-row" key={r.uuid}>
+                  <span className="title" lang="de">{r.name.trim()}<span className="meta"> · {res.source === 'override' ? 'your choice' : res.source === 'model' ? 'from house model' : res.source === 'hint' ? 'from name' : 'not assigned'}</span></span>
+                  <FloorPicker value={res.source === 'none' ? null : res.id} label={`Floor for ${r.name.trim()}`} onChange={(f) => setFloor(r.uuid, f)} />
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

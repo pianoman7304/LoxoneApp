@@ -1,11 +1,12 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useApp } from '../app/appStore';
 import { useRoomSummary } from '../app/hooks';
 import { DeviceCard } from '../components/DeviceCard';
+import { useFloors } from '../app/house';
+import { AssignFloorsSheet } from '../components/AssignFloorsSheet';
 import { Icon } from '../components/Icon';
 import { PageHead } from '../components/PageHead';
-import { groupByFloor } from '../lib/loxone/floors';
 import type { RoomSummary } from '../lib/loxone/summary';
 
 export function SummaryChips({ s }: { s: RoomSummary }) {
@@ -14,7 +15,7 @@ export function SummaryChips({ s }: { s: RoomSummary }) {
       {s.tempText && <span className="chip"><Icon name="temp" />{s.tempText}</span>}
       {s.humidityText && <span className="chip"><Icon name="humidity" />{s.humidityText}</span>}
       {s.co2 !== undefined && s.alerts > 0 && <span className="chip" data-tone="warn"><Icon name="co2" />{Math.round(s.co2)}</span>}
-      {s.lightsTotal > 0 && <span className="chip" data-tone={s.lightsOn ? 'on' : undefined}><Icon name="bulb" />{s.lightsOn ? `${s.lightsOn} on` : 'off'}</span>}
+      {s.lightsOn > 0 && <span className="chip" data-tone="on"><Icon name="bulb" />{s.lightsOn} on</span>}
       {s.windowsOpen > 0 && <span className="chip" data-tone="warn"><Icon name="window" />{s.windowsOpen} open</span>}
     </span>
   );
@@ -23,29 +24,39 @@ export function SummaryChips({ s }: { s: RoomSummary }) {
 function RoomRow({ uuid, name, count }: { uuid: string; name: string; count: number }) {
   const s = useRoomSummary(uuid);
   return (
-    <Link to={`/rooms/${uuid}`} className="row" data-testid="room-row">
-      <span className="grow"><span className="title">{name}</span><br /><span className="meta">{count} devices</span></span>
-      <SummaryChips s={s} />
+    <Link to={`/rooms/${uuid}`} className="row room-row" data-testid="room-row">
+      <span className="grow"><span className="title" lang="de">{name.trim()}</span><br /><span className="meta">{count} {count === 1 ? 'device' : 'devices'}</span></span>
       <Icon name="chevron" size={18} />
+      <SummaryChips s={s} />
     </Link>
   );
 }
 
 export function Rooms() {
   const model = useApp((s) => s.model)!;
-  const overrides = useApp((s) => s.settings.floorOverrides);
-  const floors = useMemo(() => groupByFloor(model.rooms, overrides), [model, overrides]);
+  const dismissed = useApp((s) => s.settings.floorsPromptDismissed);
+  const { floors, unassigned } = useFloors();
+  const [sheet, setSheet] = useState(false);
+  // first run: open the sheet once when some rooms cannot be placed
+  useEffect(() => { if (unassigned.length > 0 && !dismissed) setSheet(true); }, [unassigned.length, dismissed]);
+  const close = () => { setSheet(false); useApp.getState().setSettings({ floorsPromptDismissed: true }); };
   return (
     <>
-      <PageHead title="Rooms" sub={`${model.rooms.length} rooms on ${floors.length} levels`} />
+      <PageHead title="Rooms" sub={`${model.rooms.length} rooms on ${floors.filter((f) => f.id !== 'OTHER').length} levels`} />
+      {unassigned.length > 0 && (
+        <button className="alert-row" style={{ width: '100%' }} onClick={() => setSheet(true)} data-testid="assign-floors-cta">
+          <Icon name="alert" />{unassigned.length} {unassigned.length === 1 ? 'room needs' : 'rooms need'} a floor. Assign floors
+        </button>
+      )}
       {floors.map((f) => (
         <section key={f.id} data-testid={`floor-${f.id}`}>
-          <div className="floor-head"><h2>{f.id === 'OTHER' || f.id === 'AUSSEN' ? f.name : `${f.short} · ${f.name}`}</h2><span>{f.rooms.length} rooms</span></div>
+          <div className="floor-head"><h2>{f.id === 'OTHER' || f.id === 'AUSSEN' ? f.name : `${f.short} · ${f.name}`}</h2><span>{f.rooms.length} {f.rooms.length === 1 ? 'room' : 'rooms'}</span></div>
           <div className="list">
             {f.rooms.map((r) => <RoomRow key={r.uuid} uuid={r.uuid} name={r.name} count={model.controlsInRoom(r.uuid).length} />)}
           </div>
         </section>
       ))}
+      {sheet && <AssignFloorsSheet rooms={unassigned.length ? unassigned : []} onClose={close} />}
     </>
   );
 }

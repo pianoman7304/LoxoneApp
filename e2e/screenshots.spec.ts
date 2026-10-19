@@ -30,7 +30,7 @@ for (const vp of VIEWPORTS) {
     };
     const nav = async (label: string) => { await page.getByRole('link', { name: label, exact: true }).first().click(); };
 
-    await mockSet('Licht Wohnzimmer', 'activeMoods', '[778]');
+    await mockSet('Licht Wohnen', 'activeMoods', '[778]');
     await mockSet('Licht Küche', 'activeMoods', '[2]');
     await mockSet('Fenster Küche', 'position', 0.3);
     await page.goto('/');
@@ -39,15 +39,15 @@ for (const vp of VIEWPORTS) {
     await loginDemo(page);
     await shot('02', 'home');
     await shot('03', 'home-full', { full: true });
-    await card(page, 'Licht Wohnzimmer').locator('.card-main').click();
-    await expect(card(page, 'Licht Wohnzimmer').getByTestId('card-value')).not.toHaveText('Off');
+    await card(page, 'Licht Wohnen').locator('.card-main').click();
+    await expect(card(page, 'Licht Wohnen').getByTestId('card-value')).not.toHaveText('Off');
     await shot('04', 'home-light-on');
 
     await nav('Rooms');
     await expect(page.getByTestId('floor-EG')).toBeVisible();
     await shot('05', 'rooms', { full: true });
-    await page.getByTestId('floor-EG').getByText('Wohnzimmer').click();
-    await expect(page.getByRole('heading', { name: 'Wohnzimmer', level: 1 })).toBeVisible();
+    await page.getByTestId('floor-EG').getByText('Wohnen').click();
+    await expect(page.getByRole('heading', { name: 'Wohnen', level: 1 })).toBeVisible();
     await shot('06', 'room-detail', { full: true });
 
     await page.goto('/search');
@@ -55,7 +55,7 @@ for (const vp of VIEWPORTS) {
     await expect(page.getByTestId('search-result').first()).toBeVisible();
     await shot('07', 'search');
 
-    for (const [n, name, title] of [['08', 'device-light', 'Licht Wohnzimmer'], ['10', 'device-blind', 'Beschattung Süd'], ['11', 'device-climate', 'Raumregler Wohnzimmer'], ['12', 'device-gate', 'Garagentor']] as const) {
+    for (const [n, name, title] of [['08', 'device-light', 'Licht Wohnen'], ['10', 'device-blind', 'Beschattung Süd'], ['11', 'device-climate', 'Raumregler Wohnen'], ['12', 'device-gate', 'Garagentor']] as const) {
       await page.goto('/search');
       await page.getByTestId('search-input').fill(title);
       await page.getByTestId('search-result').first().click();
@@ -65,7 +65,7 @@ for (const vp of VIEWPORTS) {
     }
 
     await page.goto('/search');
-    await page.getByTestId('search-input').fill('Temperatur Wohnzimmer');
+    await page.getByTestId('search-input').fill('Temperatur Wohnen');
     await page.getByTestId('search-result').first().click();
     await expect(page.locator('.chart-host canvas').first()).toBeVisible({ timeout: 20_000 });
     await shot('09', 'device-sensor-24h', { full: true });

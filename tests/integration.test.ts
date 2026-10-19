@@ -71,7 +71,7 @@ describe('session against the mock Miniserver', () => {
     s.start();
     await waitFor(() => s.connection.phase === 'connected');
     const model = new StructureModel(s.structure!);
-    const light = [...model.controls.values()].find((c) => c.name === 'Licht Wohnzimmer')!;
+    const light = [...model.controls.values()].find((c) => c.name === 'Licht Wohnen')!;
     const am = model.stateUuid(light, 'activeMoods')!;
     await s.sendControl(light.uuidAction, 'changeTo/2');
     await waitFor(() => texts.get(am) === '[2]');
@@ -103,7 +103,7 @@ describe('session against the mock Miniserver', () => {
     await waitFor(() => s.connection.phase === 'connected');
     const model = new StructureModel(s.structure!);
     const client = new MiniserverStatisticsClient(s);
-    const temp = [...model.controls.values()].find((c) => c.name === 'Temperatur Wohnzimmer')!;
+    const temp = [...model.controls.values()].find((c) => c.name === 'Temperatur Wohnen')!;
     const meter = [...model.controls.values()].find((c) => c.name === 'Stromzähler Haus')!;
     const now = Math.floor(Date.now() / 1000);
     const d1 = describeStatistics(temp)[0];

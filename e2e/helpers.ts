@@ -2,7 +2,16 @@ import { type Page, expect, request } from '@playwright/test';
 
 export const MOCK = 'http://127.0.0.1:7791';
 
-export async function loginDemo(page: Page): Promise<void> {
+/**
+ * Logs in with the demo Miniserver. By default the first-run "Assign floors" sheet is pre-dismissed so
+ * it does not cover other flows; pass `{ floorsPrompt: true }` to see it.
+ */
+export async function loginDemo(page: Page, opts: { floorsPrompt?: boolean } = {}): Promise<void> {
+  if (!opts.floorsPrompt) {
+    await page.addInitScript(() => {
+      try { if (!localStorage.getItem('lox.settings.v1')) localStorage.setItem('lox.settings.v1', JSON.stringify({ floorsPromptDismissed: true })); } catch { /* ignore */ }
+    });
+  }
   await page.goto('/');
   await expect(page.getByTestId('login-form')).toBeVisible();
   await page.getByTestId('use-demo').click();
