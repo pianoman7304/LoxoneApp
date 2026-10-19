@@ -48,3 +48,6 @@ In the native app, enter host/user/password on the login screen. Only the token 
 
 ## iOS
 `npm run ios:build:sim` builds for the simulator (`aarch64-sim`). Device builds need a development team: set `bundle.iOS.developmentTeam` in `src-tauri/tauri.conf.json` (or `APPLE_DEVELOPMENT_TEAM`) and run `npm run ios:build`. `src-tauri/Info.ios.plist` adds `NSLocalNetworkUsageDescription` and allows plain ws/http on the LAN.
+
+### iOS simulator build note
+With Xcode 27.1 (only the iOS 27.0 simulator runtime installed) `tauri ios build` aborts with "Xcode Simulator SDK 27.1 is not installed" even though the SDK exists. Workaround used to verify the build: `cargo build --target aarch64-apple-ios-sim` in `src-tauri`, copy `target/aarch64-apple-ios-sim/debug/libloxone_app_lib.a` to `src-tauri/gen/apple/Externals/arm64/debug/libapp.a`, copy `dist/*` into `src-tauri/gen/apple/assets`, then `xcodebuild -project src-tauri/gen/apple/loxone-app.xcodeproj -scheme loxone-app_iOS -configuration debug -sdk iphonesimulator -arch arm64 CODE_SIGNING_ALLOWED=NO build` with the "Build Rust Code" phase temporarily set to `exit 0`. Installing the matching simulator runtime (Xcode > Settings > Components) should make `npm run ios:build:sim` work directly.

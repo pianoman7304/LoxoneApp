@@ -11,3 +11,6 @@ test-results
 .DS_Store
 *.log
 .cache
+src-tauri/gen/apple/assets
+src-tauri/gen/apple/.tauri
+src-tauri/gen/android
