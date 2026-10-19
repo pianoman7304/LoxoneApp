@@ -1,0 +1,14 @@
+validate /Users/owyrsch/Developer/LoxoneApp/tools/3d/../../public/models/bramasole/bramasole.glb: errors=0 warnings=0 infos=2 hints=0
+  info: {"gen":"glTF-Transform v4.5.1","ext":["EXT_meshopt_compression","KHR_mesh_quantization"],"tri":74381,"vtx":102601,"mats":51,"anim":0}
+validate /Users/owyrsch/Developer/LoxoneApp/tools/3d/../../public/models/bramasole/bramasole_site.glb: errors=0 warnings=0 infos=2 hints=0
+  info: {"gen":"glTF-Transform v4.5.1","ext":["EXT_meshopt_compression","KHR_mesh_quantization"],"tri":31742,"vtx":22092,"mats":14,"anim":0}
+/Users/owyrsch/Developer/LoxoneApp/tools/3d/../../public/models/bramasole/bramasole.glb: 0.81 MB, triangles 74381, nodes 100, meshes 95, materials 51, textures 0
+  Level_UG   tris=  7067 children=20 rooms=13
+  Level_EG   tris=  8701 children=15 rooms=10
+  Level_OG   tris=  8533 children=15 rooms=9
+  Roof       tris=  3246 children=9 rooms=0
+  Site       tris= 46834 children=36 rooms=0
+  bounds min [ -45, -5.19, -40 ] max [ 55, 11.83, 60 ]
+/Users/owyrsch/Developer/LoxoneApp/tools/3d/../../public/models/bramasole/bramasole_site.glb: 0.60 MB, triangles 31742, nodes 12, meshes 11, materials 14, textures 1
+  SiteFar    tris= 31742 children=11 rooms=0
+  bounds min [ -25000.08, -105.85, -25000.05 ] max [ 25000.03, 2311.22, 25000.06 ]

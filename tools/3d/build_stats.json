@@ -1,0 +1,15 @@
+{
+ "house_triangles": 74381,
+ "house_nodes": 100,
+ "site_triangles": 31742,
+ "site_nodes": 12,
+ "triangles_per_root": {
+  "SiteFar": 31742,
+  "Level_OG": 8533,
+  "Roof": 3246,
+  "Level_UG": 7067,
+  "Level_EG": 8701,
+  "Site": 46834
+ },
+ "rooms": 32
+}

@@ -219,7 +219,7 @@ def write_svg(level, inner, rooms):
     vb = (minx - m, -maxy - m, (maxx - minx) + 2 * m, (maxy - miny) + 2 * m)
     ring = lambda poly: "M" + " L".join(f"{x:.3f},{-y:.3f}" for x, y in list(poly.exterior.coords)[:-1]) + " Z"
     s = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb[0]:.2f} {vb[1]:.2f} {vb[2]:.2f} {vb[3]:.2f}" '
-         f'data-level="{level}" data-units="m" data-floor-y="{floor_y}">',
+         f'width="{vb[2]*40:.0f}" height="{vb[3]*40:.0f}" data-level="{level}" data-units="m" data-floor-y="{floor_y}">',
          f'<title>Villa Bramasole {level} - floor plan (model metres, y axis = -plan Y)</title>',
          '<style>.room{stroke:#8a8a8a;stroke-width:.03;stroke-linejoin:round}.room:hover{filter:brightness(.92)}'
          '.label{font:.42px sans-serif;text-anchor:middle;fill:#333;pointer-events:none}'
@@ -227,7 +227,7 @@ def write_svg(level, inner, rooms):
          '<g id="rooms">']
     for i, (lv, slug, disp, poly, la, conf, note) in enumerate(rooms):
         c = poly.centroid if poly.contains(poly.centroid) else poly.representative_point()
-        s.append(f'<path id="Room_{level}_{slug}" class="room" data-slug="{slug}" data-name="{disp}" '
+        s.append(f'<path id="Room_{level}_{slug}" class="room" stroke="#8a8a8a" stroke-width="0.03" stroke-linejoin="round" data-slug="{slug}" data-name="{disp}" '
                  f'data-area="{poly.area:.1f}" fill="{PALETTE[i % len(PALETTE)]}" d="{ring(poly)}"><title>{disp} ({poly.area:.1f} m²)</title></path>')
     s.append('</g><g id="partition-walls">')
     for kind, pts in DIVIDERS[level]:
@@ -235,14 +235,14 @@ def write_svg(level, inner, rooms):
         seg = LineString(pts).intersection(inner.buffer(0.05))
         for g in (seg.geoms if hasattr(seg, "geoms") else [seg]):
             if g.geom_type == "LineString" and g.length > 0.05:
-                s.append('<path class="pwall" d="M' + " L".join(f"{x:.3f},{-y:.3f}" for x, y in g.coords) + '"/>')
+                s.append('<path class="pwall" stroke="#3a3a3a" stroke-width="0.14" fill="none" stroke-linecap="square" d="M' + " L".join(f"{x:.3f},{-y:.3f}" for x, y in g.coords) + '"/>')
     s.append('</g>')
-    s.append(f'<path id="outer-walls" class="wall" fill-rule="evenodd" d="{ring(outer)} {ring(inner)}"/>')
+    s.append(f'<path id="outer-walls" class="wall" fill="#3a3a3a" fill-rule="evenodd" d="{ring(outer)} {ring(inner)}"/>')
     s.append(f'<path id="inner-walls-outline" fill="none" stroke="#111" stroke-width=".03" d="{ring(inner)}"/>')
     s.append('<g id="labels">')
     for lv, slug, disp, poly, la, conf, note in rooms:
         c = poly.centroid if poly.contains(poly.centroid) else poly.representative_point()
-        s.append(f'<text class="label" x="{c.x:.2f}" y="{-c.y:.2f}">{disp}</text>')
+        s.append(f'<text class="label" font-family="sans-serif" font-size="0.42" text-anchor="middle" fill="#333" pointer-events="none" x="{c.x:.2f}" y="{-c.y:.2f}">{disp}</text>')
     s.append('</g></svg>')
     open(os.path.join(OUT, f"floorplan_{level}.svg"), "w", encoding="utf-8").write("\n".join(s))
 

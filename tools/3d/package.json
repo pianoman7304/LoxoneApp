@@ -1,0 +1,14 @@
+{
+  "name": "bramasole-3d-tools",
+  "private": true,
+  "description": "GLB post-processing and validation for the Villa Bramasole model",
+  "type": "module",
+  "dependencies": {
+    "@gltf-transform/cli": "^4.1.0",
+    "@gltf-transform/core": "^4.1.0",
+    "@gltf-transform/extensions": "^4.1.0",
+    "@gltf-transform/functions": "^4.1.0",
+    "gltf-validator": "^2.0.0-dev.3.10",
+    "meshoptimizer": "^0.22.0"
+  }
+}
