@@ -32,6 +32,10 @@ export interface MockOptions {
   maxClients?: number;
   /** send an "estimated" header before the exact one on large tables. Default true. */
   estimatedHeaders?: boolean;
+  /** visualization password for controls with isSecured (jdev/sps/ios). Default "visu". */
+  visuPassword?: string;
+  /** how `fenc` responses are framed: whole message as base64 (default), LL envelope with base64 value, or never answered */
+  fencMode?: 'body' | 'envelope' | 'silent';
   /** close with 4003 after N failed logins */
   blockAfterFailures?: number;
   log?: (msg: string) => void;
@@ -42,10 +46,14 @@ export interface MockServer {
   fixture: Fixture;
   /** every command received after the handshake (plain text, uuids intact) */
   commandLog: string[];
+  /** kind and inner command (first 3 segments only) of every enc/fenc wrapper received, e.g. "fenc:jdev/sys/getjwt" */
+  encLog: string[];
   setState(uuid: string, v: number | string): void;
   getState(uuid: string): number | string | undefined;
   kickAll(code: number, reason?: string): void;
   clientCount(): number;
+  /** number of valid tokens (killtoken removes one) */
+  tokenCount(): number;
   /** stop answering keepalives (simulates a dead link) */
   muteKeepalive(on: boolean): void;
   close(): Promise<void>;
@@ -56,6 +64,9 @@ interface Client {
   authed: boolean;
   user?: string;
   pendingKey?: { key: string; salt: string; user: string };
+  pendingVisu?: { key: string; salt: string };
+  /** the command being processed arrived as fenc: encrypt its response */
+  fenc?: boolean;
   aes?: { key: Buffer; iv: Buffer };
   lastSalt?: string;
   subscribed: boolean;
@@ -65,7 +76,7 @@ const sha = (alg: string, s: string) => crypto.createHash(alg.toLowerCase()).upd
 const hmac = (alg: string, keyHex: string, s: string) => crypto.createHmac(alg.toLowerCase(), Buffer.from(keyHex, 'hex')).update(s).digest('hex');
 
 export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
-  const o = { user: 'demo', password: 'demo', hashAlg: 'SHA256' as const, requireEncryption: true, tick: true, tickMs: 3000, latencyMs: 0, maxClients: 31, estimatedHeaders: true, ...opts };
+  const o = { user: 'demo', password: 'demo', visuPassword: 'visu', fencMode: 'body' as 'body' | 'envelope' | 'silent', hashAlg: 'SHA256' as const, requireEncryption: true, tick: true, tickMs: 3000, latencyMs: 0, maxClients: 31, estimatedHeaders: true, ...opts };
   const log = o.log ?? (() => undefined);
   const fixture = buildFixture();
   const { structure, states } = fixture;
@@ -89,6 +100,7 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
   const tokens = new Map<string, { user: string; validUntil: number }>();
   const clients = new Set<Client>();
   const commandLog: string[] = [];
+  const encLog: string[] = [];
   const failures = new Map<string, number>();
   let keepaliveMuted = false;
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -129,8 +141,23 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
     deliver(c, () => { c.ws.send(buildHeader(1, bytes.length)); c.ws.send(bytes); });
   }
   const ctl = (cmd: string) => cmd.replace(/^jdev\//, 'dev/');
+  function aesZero(c: Client, text: string): string {
+    const data = Buffer.from(text, 'utf8');
+    const padded = Buffer.concat([data, Buffer.alloc((16 - (data.length % 16)) % 16, 0)]);
+    const cipher = crypto.createCipheriv('aes-256-cbc', c.aes!.key, c.aes!.iv);
+    cipher.setAutoPadding(false);
+    return Buffer.concat([cipher.update(padded), cipher.final()]).toString('base64');
+  }
   function reply(c: Client, cmd: string, value: unknown, code = 200) {
-    sendText(c, JSON.stringify({ LL: { control: ctl(cmd), value, Code: String(code) } }));
+    const text = JSON.stringify({ LL: { control: ctl(cmd), value, Code: String(code) } });
+    if (c.fenc && c.aes) {
+      // fenc: the Miniserver AES-encrypts the response (Base64)
+      if (o.fencMode === 'silent') return;
+      const b64 = aesZero(c, text);
+      sendText(c, o.fencMode === 'envelope' ? JSON.stringify({ LL: { control: 'dev/sys/fenc/', value: b64, Code: '200' } }) : b64);
+      return;
+    }
+    sendText(c, text);
   }
 
   // ------------------------------------------------------------- history/statistics
@@ -295,6 +322,7 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
       case 'Alarm': {
         if (v === 'on' || v === 'delayedon') { setState(st(c, 'armed'), 1); setState(st(c, 'armedAt'), nowSec()); }
         else if (v === 'off') { setState(st(c, 'armed'), 0); setState(st(c, 'level'), 0); }
+        else if (v === 'quit') { setState(st(c, 'level'), 0); }
         else return 404;
         return 200;
       }
@@ -372,7 +400,9 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
         if (p[0] === 'salt') { inner = p.slice(2).join('/'); c.lastSalt = p[1]; }
         else if (p[0] === 'nextSalt' && c.lastSalt === p[1]) { inner = p.slice(3).join('/'); c.lastSalt = p[2]; }
         else { reply(c, cmd, 'salt mismatch', 401); return; }
-        handle(c, inner, true);
+        c.fenc = cmd.startsWith('jdev/sys/fenc/');
+        encLog.push(`${c.fenc ? 'fenc' : 'enc'}:${inner.split('/').slice(0, 3).join('/')}`);
+        try { handle(c, inner, true); } finally { c.fenc = false; }
       } catch { reply(c, cmd, 'decrypt failed', 401); }
       return;
     }
@@ -430,6 +460,39 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
       }
       return;
     }
+    if (cmd.startsWith('jdev/sys/getvisusalt/')) {
+      const user = decodeURIComponent(parts[3]);
+      if (user !== o.user) { reply(c, cmd, 'unknown user', 401); return; }
+      const key = crypto.randomBytes(20).toString('hex');
+      const salt = crypto.randomBytes(8).toString('hex');
+      c.pendingVisu = { key, salt };
+      reply(c, cmd, { key, salt, hashAlg: o.hashAlg });
+      return;
+    }
+    const visuOk = (hash: string) => !!c.pendingVisu && hmac(o.hashAlg, c.pendingVisu.key, sha(o.hashAlg, `${o.visuPassword}:${c.pendingVisu.salt}`).toUpperCase()) === hash;
+    if (cmd.startsWith('jdev/sps/checkuservisupwd/')) {
+      const ok = visuOk(parts[3]); c.pendingVisu = undefined;
+      reply(c, cmd, ok ? '1' : 'wrong password', ok ? 200 : 500);
+      return;
+    }
+    if (cmd.startsWith('jdev/sps/ios/')) {
+      const ctrl = controls[parts[4]];
+      const ok = visuOk(parts[3]); c.pendingVisu = undefined; // the salt/key is single-use
+      if (!ok) { reply(c, cmd, 'wrong password', 500); return; }
+      if (!ctrl) { reply(c, cmd, 'unknown control', 404); return; }
+      const code = handleIo(ctrl, parts.slice(5).join('/'));
+      reply(c, cmd, code === 200 ? '1' : 'unsupported command', code);
+      return;
+    }
+    if (cmd.startsWith('jdev/sys/killtoken/')) {
+      const user = decodeURIComponent(parts[4] ?? '');
+      const pk = c.pendingKey;
+      const match = pk && [...tokens.entries()].find(([tok, info]) => info.user === user && hmac(o.hashAlg, pk.key, tok) === parts[3]);
+      if (!match) { reply(c, cmd, 'unauthorized', 401); return; }
+      tokens.delete(match[0]);
+      reply(c, cmd, { token: match[0].slice(0, 6) + '…' });
+      return;
+    }
     if (cmd === 'jdev/cfg/api') { reply(c, cmd, JSON.stringify({ snr: '50:4F:94:AA:BB:CC', version: '15.0.1.1', hasEventSlots: true })); return; }
     if (cmd === 'jdev/sps/LoxAPPversion3') { reply(c, cmd, structure.lastModified); return; }
     if (cmd === 'data/LoxAPP3.json') { sendText(c, JSON.stringify(structure)); return; }
@@ -463,6 +526,7 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
       const ctrl = controls[uuid];
       if (!ctrl) { reply(c, cmd, 'unknown control', 404); return; }
       const sub = parts.slice(4).join('/');
+      if (ctrl.isSecured && sub !== 'gethistory' && sub !== 'state' && sub !== 'all') { reply(c, cmd, 'visualization password required (use jdev/sps/ios)', 500); return; }
       if (sub === 'gethistory') { reply(c, cmd, JSON.stringify(historyEntries(nowSec(), ctrl.type))); return; }
       const code = handleIo(ctrl, sub);
       reply(c, cmd, code === 200 ? '1' : 'unsupported command', code);
@@ -517,6 +581,7 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
         setState(u, states.get(u)?.kind === 'text' ? raw : Number(raw));
         return send('{"ok":true}');
       }
+      if (url === '/__mock/tokens') return send(JSON.stringify({ count: tokens.size }));
       if (url === '/__mock/latency') { o.latencyMs = Number(q.get('ms') ?? 0); return send('{"ok":true}'); }
       if (url === '/__mock/commands') return send(JSON.stringify(commandLog));
       res.writeHead(404); res.end('not found'); return;
@@ -547,10 +612,11 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
   const port = (httpServer.address() as { port: number }).port;
 
   return {
-    port, fixture, commandLog,
+    port, fixture, commandLog, encLog,
     setState, getState: (u) => values.get(u),
     kickAll: (code, reason = 'kick') => { for (const c of clients) { if (code === 1006) c.ws.terminate(); else c.ws.close(code, reason); } },
     clientCount: () => clients.size,
+    tokenCount: () => tokens.size,
     muteKeepalive: (on) => { keepaliveMuted = on; },
     close: async () => {
       clearInterval(flushTimer); if (tickTimer) clearInterval(tickTimer);

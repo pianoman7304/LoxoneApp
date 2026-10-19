@@ -203,3 +203,57 @@ test.describe('command semantics (P0-1, P0-2, P0-3)', () => {
     expect(after.slice(before.length).filter((l) => l.includes('changeTo')).length).toBe(1);
   });
 });
+
+test.describe('secured controls and sign-out (P0-4, P0-10)', () => {
+  test('alarm needs the visualization password: wrong is rejected, right works, then it is cached in memory only', async ({ page }) => {
+    await mockSet('Alarmanlage', 'armed', 0);
+    await loginDemo(page);
+    await openDevice(page, 'Alarmanlage');
+    await expect(page.getByTestId('secured-note')).toBeVisible();
+    await page.getByTestId('alarm-arm').click();
+    await page.getByTestId('confirm-yes').click();
+    await expect(page.getByTestId('visu-sheet')).toBeVisible();
+    await page.getByTestId('visu-input').fill('nope');
+    await page.getByTestId('visu-submit').click();
+    await expect(page.getByTestId('visu-error')).toContainText(/incorrect/i);
+    await page.getByTestId('visu-input').fill('visu');
+    await page.getByTestId('visu-submit').click();
+    await expect(page.getByTestId('visu-sheet')).toHaveCount(0);
+    await expect(page.getByTestId('detail-value')).toHaveText('Armed');
+    const log: string[] = await mockGet('/__mock/commands');
+    expect(log.some((l) => /jdev\/sps\/ios\/[0-9a-f]+\/[0-9a-f-]+\/on$/.test(l))).toBeTruthy();
+    expect(log.some((l) => /jdev\/sps\/io\/[0-9a-f-]+\/on$/.test(l))).toBeFalsy();
+    // second action within 5 minutes: no prompt
+    await page.getByTestId('alarm-disarm').click();
+    await page.getByTestId('confirm-yes').click();
+    await expect(page.getByTestId('detail-value')).toHaveText('Disarmed');
+    await expect(page.getByTestId('visu-sheet')).toHaveCount(0);
+    // never persisted anywhere
+    const dump = await page.evaluate(async () => {
+      const dbs = (await indexedDB.databases?.()) ?? [];
+      return JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + JSON.stringify(dbs);
+    });
+    expect(dump).not.toContain('visu');
+  });
+
+  test('cancelling the password sheet sends nothing', async ({ page }) => {
+    await loginDemo(page);
+    await openDevice(page, 'Garagentor');
+    const before: string[] = await mockGet('/__mock/commands');
+    await page.getByRole('button', { name: 'Open', exact: true }).click();
+    await expect(page.getByTestId('visu-sheet')).toBeVisible();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByTestId('visu-sheet')).toHaveCount(0);
+    const after: string[] = await mockGet('/__mock/commands');
+    expect(after.filter((l) => /\/ios?\//.test(l)).length).toBe(before.filter((l) => /\/ios?\//.test(l)).length);
+  });
+
+  test('sign-out kills the token on the Miniserver', async ({ page }) => {
+    await loginDemo(page);
+    const before = (await mockGet('/__mock/tokens')).count as number;
+    await page.goto('/settings');
+    await page.getByTestId('sign-out').click();
+    await expect(page.getByTestId('login-form')).toBeVisible();
+    await expect.poll(async () => (await mockGet('/__mock/tokens')).count as number, { timeout: 8000 }).toBeLessThan(before);
+  });
+});

@@ -39,20 +39,26 @@ export class TauriTransport implements Transport {
         case 'open': h.onOpen(); break;
         case 'text': h.onMessage(e.data); break;
         case 'binary': h.onMessage(b64ToBytes(e.data)); break;
-        case 'close': closed = true; h.onClose(e.code, e.reason); break;
+        case 'close': if (!closed) { closed = true; h.onClose(e.code, e.reason); } break;
         case 'error': h.onError(new Error(e.message)); break;
       }
     };
+    /** The Rust side reports a dead socket by failing lox_ws_send ("no such connection"): treat it as a close. */
+    const dead = (reason: string) => { if (closed) return; closed = true; pendingSends.length = 0; h.onError(new Error(reason)); h.onClose(1006, reason); };
     invoke<number>('lox_ws_connect', { url: targetUrl(target, 'ws', WS_PATH), protocol: WS_PROTOCOL, acceptInvalidCerts: true, onEvent: channel })
       .then((n) => {
         id = n;
-        for (const s of pendingSends.splice(0)) void invoke('lox_ws_send', { id, text: s });
-        if (closed) void invoke('lox_ws_close', { id, code: 1000, reason: '' });
+        for (const s of pendingSends.splice(0)) invoke('lox_ws_send', { id, text: s }).catch((e) => dead(String(e)));
+        if (closed) void invoke('lox_ws_close', { id, code: 1000, reason: '' }).catch(() => undefined);
       })
-      .catch((e) => { if (!closed) { closed = true; h.onError(new Error(String(e))); h.onClose(1006, String(e)); } });
+      .catch((e) => dead(String(e)));
     return {
-      send: (s) => { if (id === null) pendingSends.push(s); else void invoke('lox_ws_send', { id, text: s }); },
-      close: (code, reason) => { closed = true; if (id !== null) void invoke('lox_ws_close', { id, code: code ?? 1000, reason: reason ?? '' }); },
+      send: (s) => {
+        if (closed) throw new Error('Socket closed');
+        if (id === null) pendingSends.push(s);
+        else invoke('lox_ws_send', { id, text: s }).catch((e) => dead(String(e)));
+      },
+      close: (code, reason) => { if (closed) return; closed = true; if (id !== null) void invoke('lox_ws_close', { id, code: code ?? 1000, reason: reason ?? '' }).catch(() => undefined); },
     };
   }
 }

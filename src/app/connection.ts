@@ -1,4 +1,5 @@
-import { MiniserverSession, type ConnectionState, type StoredAuth } from '../lib/loxone/session';
+import { MiniserverSession, VisuPasswordError, type ConnectionState, type StoredAuth } from '../lib/loxone/session';
+import { askVisuPassword, visuCache } from './visu';
 import { MiniserverStatisticsClient } from '../lib/loxone/statistics';
 import { ReadOnlyError } from '../lib/loxone/readonly';
 import { StructureModel, type LoxControl, type LoxStructure } from '../lib/loxone/structure';
@@ -53,7 +54,7 @@ class ConnectionManager {
     if (!isTauri()) {
       try { const r = await fetch('/bridge/defaults'); if (r.ok) app.setState({ bridge: (await r.json()) as BridgeDefaults }); } catch { /* no bridge */ }
     }
-    const profile = loadProfile();
+    const profile = await loadProfile();
     app.setState({ profile });
     if (profile) {
       const cached = await this.kv.get<LoxStructure>(`structure|${profile.host}|${profile.user}`);
@@ -137,22 +138,33 @@ class ConnectionManager {
       const next: Profile = { ...(this.pendingProfile ?? app.getState().profile!), auth: a };
       this.pendingProfile = null;
       app.setState({ profile: next });
-      saveProfile(next);
+      void saveProfile(next);
     });
     session.on('authRejected', () => {
       const cur = app.getState().profile;
-      if (cur) { const next = { ...cur, auth: null }; app.setState({ profile: next }); saveProfile(next); }
+      if (cur) { const next = { ...cur, auth: null }; app.setState({ profile: next }); void saveProfile(next); }
     });
     session.start();
   }
 
-  logout(): void {
-    this.session?.stop();
-    this.collector.stop();
+  /**
+   * Sign out. The UI is reset immediately; in the background the token is killed on the Miniserver
+   * (`killtoken`, best effort, 4 s) before the socket is closed. The old session's events are detached
+   * so it cannot touch the stores any more.
+   */
+  logout(): Promise<void> {
+    const s = this.session;
     this.session = null;
-    saveProfile(null);
+    this.collector.stop();
+    visuCache.clear();
+    pendingStore.clear();
+    void saveProfile(null);
     stateStore.clear();
     useApp.setState({ profile: null, model: null, conn: { phase: 'idle' }, stale: false });
+    if (!s) return Promise.resolve();
+    for (const k of ['state', 'values', 'texts', 'structure', 'auth', 'authRejected', 'log'] as const) s.on(k, (() => undefined) as never);
+    const kill = ['loading', 'connected', 'degraded'].includes(s.connection.phase) ? s.killToken() : Promise.resolve(false);
+    return Promise.race([kill, new Promise<boolean>((r) => setTimeout(() => r(false), 4500))]).catch(() => false).then(() => { s.stop(); });
   }
 
   reconnect(): void { this.session?.reconnectNow(); }
@@ -184,6 +196,7 @@ class ConnectionManager {
     const uuid = control.uuidAction;
     if (opts.guard && pendingStore.isPending(uuid)) return false;
     if (!s || s.connection.phase === 'offline' || s.connection.phase === 'connecting') { app.toast('Not connected', 'error'); return false; }
+    if (control.isSecured && !this.readOnly()) return this.sendSecured(s, control, command);
     pendingStore.begin(uuid, stateUuidsOf([control]));
     try {
       const r = await s.sendControl(uuid, command);
@@ -196,6 +209,38 @@ class ConnectionManager {
       else app.toast(`${control.name}: ${(e as Error).message}`, 'error');
       return false;
     }
+  }
+
+  /**
+   * Secured control (control.isSecured): jdev/sps/ios with the visualization password. The password comes
+   * from the 5-minute in-memory cache or the password sheet; a wrong one is discarded and asked again once.
+   */
+  private async sendSecured(s: MiniserverSession, control: LoxControl, command: string): Promise<boolean> {
+    const app = useApp.getState();
+    const uuid = control.uuidAction;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let pw = visuCache.get();
+      if (pw === null) {
+        pw = await askVisuPassword(control.name, (candidate) => s.checkVisuPassword(candidate));
+        if (pw === null) return false; // cancelled
+        visuCache.set(pw);
+      }
+      pendingStore.begin(uuid, stateUuidsOf([control]));
+      try {
+        const r = await s.sendSecured(uuid, command, pw);
+        pw = '';
+        if (r.code !== 200) { pendingStore.fail(uuid); app.toast(`${control.name}: command failed (${r.code})`, 'error'); return false; }
+        pendingStore.ack(uuid);
+        return true;
+      } catch (e) {
+        pendingStore.fail(uuid);
+        if (e instanceof VisuPasswordError) { visuCache.clear(); app.toast('Incorrect visualization password', 'error'); continue; }
+        if (e instanceof ReadOnlyError) app.toast('Read-only mode is on – commands are disabled', 'info');
+        else app.toast(`${control.name}: ${(e as Error).message}`, 'error');
+        return false;
+      }
+    }
+    return false;
   }
 
   /** Safe "All lights off": allow-list of lights only. Returns a summary. */

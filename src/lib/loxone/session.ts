@@ -1,5 +1,5 @@
 import {
-  buildAuthWithToken, buildGetJwt, buildRefreshJwt, generateClientUuid, LOX_EPOCH, parseKey2, type Key2Response, type TokenInfo,
+  buildAuthWithToken, buildGetJwt, buildKillToken, buildRefreshJwt, computeVisuHash, generateClientUuid, LOX_EPOCH, parseKey2, type Key2Response, type TokenInfo,
 } from './auth';
 import {
   aesCbcZeroEncrypt, base64Encode, type HashAlg, type RsaPublicKey, type SessionCipher, buildKeyExchange, decryptResponse, encryptCommand, newSessionCipher, parseRsaPublicKey, randomSalt,
@@ -39,6 +39,10 @@ export interface SessionOptions {
   cachedStructure?: () => LoxStructure | null | undefined;
   autoReconnect?: boolean;
   requestTimeoutMs?: number;
+  /** socket-open timeout (default 8 s; the OS would otherwise wait ~75 s on a wrong IP) */
+  connectTimeoutMs?: number;
+  /** ask for AES-encrypted responses (`fenc`) for getjwt/refreshjwt on ws:// (default true) */
+  fenc?: boolean;
 }
 
 export interface SessionEvents {
@@ -55,6 +59,7 @@ export interface SessionEvents {
 interface Pending {
   cmd: string;
   loose: boolean;
+  fenc: boolean;
   resolve(v: LLResponse): void;
   reject(e: Error): void;
   timer: ReturnType<typeof setTimeout>;
@@ -63,6 +68,7 @@ interface PendingFile { cmd: string; resolve(v: Uint8Array): void; reject(e: Err
 
 export interface LLResponse { control: string; value: any; code: number }
 
+const FENC_BODY = /^[A-Za-z0-9+/]{16,}={0,2}$/;
 const norm = (c: string) => c.replace(/^\/+/, '').replace(/^jdev\//, 'dev/').replace(/\/+$/, '');
 const textEnc = new TextEncoder();
 
@@ -89,6 +95,12 @@ export function closePolicy(code: number): { retry: boolean; delayMs?: number; p
 }
 
 export class MiniserverSession implements FileRequester {
+  /**
+   * Set when an `fenc` response could not be read (timeout or undecodable). The next connection attempt
+   * then falls back to plain `enc` for token commands. The WebSocket framing of fenc responses is not
+   * pinned down by the spec text, so this keeps login working on a Miniserver that behaves differently.
+   */
+  static fencUnsupported = false;
   private readonly o: SessionOptions;
   private readonly ev: Partial<SessionEvents> = {};
   private socket: LoxSocket | null = null;
@@ -209,16 +221,27 @@ export class MiniserverSession implements FileRequester {
   private openSocket(gen: number): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       let opened = false;
+      let dead = false;
+      const limit = this.o.connectTimeoutMs ?? 8000;
+      const timer = setTimeout(() => {
+        if (opened || dead) return;
+        dead = true;
+        const sock = this.socket;
+        this.socket = null;
+        try { sock?.close(1000, 'connect timeout'); } catch { /* ignore */ }
+        reject(new Error(`Could not reach the Miniserver (no answer within ${Math.round(limit / 1000)} s)`));
+      }, limit);
       const sock = this.o.transport.openSocket(this.o.target, {
-        onOpen: () => { opened = true; resolve(); },
-        onMessage: (d) => { if (gen === this.generation) this.parser.feed(d as any); },
+        onOpen: () => { if (dead) return; opened = true; clearTimeout(timer); resolve(); },
+        onMessage: (d) => { if (gen === this.generation && !dead) this.parser.feed(d as any); },
         onClose: (code, reason) => {
-          if (gen !== this.generation) return;
+          clearTimeout(timer);
+          if (dead || gen !== this.generation) return;
           this.socket = null;
-          if (!opened) reject(new Error(`Socket closed before open (${code})`));
+          if (!opened) { dead = true; reject(new Error(`Socket closed before open (${code})`)); }
           this.handleClose(code, reason);
         },
-        onError: (err) => { if (!opened) reject(err); else this.ev.log?.(`socket error: ${err.message}`); },
+        onError: (err) => { if (dead) return; if (!opened) { clearTimeout(timer); dead = true; reject(err); } else this.ev.log?.(`socket error: ${err.message}`); },
       });
       this.socket = sock;
     });
@@ -276,7 +299,7 @@ export class MiniserverSession implements FileRequester {
     if (!this.o.password) throw new AuthRejected('Sign in required');
     const clientUuid = this.o.auth?.clientUuid ?? generateClientUuid();
     const cmd = await buildGetJwt(this.o.user, this.o.password, k2, clientUuid, this.o.clientInfo ?? 'Loxone Web App', 4);
-    const r = await this.request(cmd, { loose: true });
+    const r = await this.request(cmd, { loose: true, fenc: this.useFenc() });
     if (r.code === 401) throw new AuthRejected('Wrong user name or password');
     if (r.code !== 200) throw new Error(`getjwt failed (${r.code})`);
     const t = (typeof r.value === 'string' ? JSON.parse(r.value) : r.value) as TokenInfo;
@@ -285,6 +308,8 @@ export class MiniserverSession implements FileRequester {
     this.scheduleRefresh();
     this.afterAuthenticated();
   }
+
+  private useFenc(): boolean { return !!this.cipher && this.o.fenc !== false && !MiniserverSession.fencUnsupported; }
 
   private afterAuthenticated(): void {
     this.attempt = 0;
@@ -306,7 +331,7 @@ export class MiniserverSession implements FileRequester {
     try {
       const k = await this.request(`jdev/sys/getkey2/${encodeURIComponent(this.o.user)}`);
       const k2 = parseKey2(k.value);
-      const r = await this.request(await buildRefreshJwt(this.o.user, a.token, k2.key, a.hashAlg), { loose: true });
+      const r = await this.request(await buildRefreshJwt(this.o.user, a.token, k2.key, a.hashAlg), { loose: true, fenc: this.useFenc() });
       if (r.code === 200) {
         const t = (typeof r.value === 'string' ? JSON.parse(r.value) : r.value) as TokenInfo;
         this.auth = { ...a, token: t.token ?? a.token, validUntil: t.validUntil };
@@ -414,31 +439,65 @@ export class MiniserverSession implements FileRequester {
 
   private onText(text: string): void {
     const ll = parseLL(text);
-    if (ll) {
-      const c = norm(ll.control);
-      let i = this.pending.findIndex((p) => norm(p.cmd) === c);
-      if (i < 0) {
-        // encrypted commands echo the inner command or the enc wrapper; fall back to the oldest loose request
-        i = this.pending.findIndex((p) => p.loose);
-        if (i >= 0 && this.pending.length > 1 && !c.startsWith('dev/sys/')) i = -1;
-      }
-      if (i >= 0) {
-        const [p] = this.pending.splice(i, 1);
-        clearTimeout(p.timer);
-        p.resolve(ll);
-        return;
-      }
-      const f = this.files.findIndex((x) => norm(x.cmd) === c);
-      if (f >= 0) {
-        const [x] = this.files.splice(f, 1);
-        clearTimeout(x.timer);
-        x.reject(new Error(`Request failed (${ll.code})`));
-      }
+    if (!ll && this.pending.some((p) => p.fenc) && this.cipher && FENC_BODY.test(text.trim())) {
+      // `fenc`: the whole response message is AES-encrypted base64 (decrypted asynchronously)
+      void this.onEncryptedBody(text.trim());
       return;
     }
+    if (ll && norm(ll.control).startsWith('dev/sys/fenc') && typeof ll.value === 'string' && FENC_BODY.test(ll.value) && this.cipher) {
+      // alternative shape: normal LL envelope whose `value` carries the encrypted payload
+      void this.onEncryptedBody(ll.value, ll);
+      return;
+    }
+    if (ll) { this.deliverLL(ll); return; }
     // Not an LL envelope: a text file (LoxAPP3.json, statistics.json ...)
     const f = this.files.shift();
     if (f) { clearTimeout(f.timer); f.resolve(textEnc.encode(text)); }
+  }
+
+  private async onEncryptedBody(b64: string, envelope?: LLResponse): Promise<void> {
+    const cipher = this.cipher;
+    if (!cipher) return;
+    try {
+      const plain = await decryptResponse(cipher, b64);
+      const inner = parseLL(plain);
+      if (inner) { this.deliverLL(inner, true); return; }
+      if (envelope) {
+        let v: unknown = plain;
+        try { v = JSON.parse(plain); } catch { /* keep text */ }
+        this.deliverLL({ ...envelope, value: v }, true);
+        return;
+      }
+      throw new Error('undecodable fenc response');
+    } catch (e) {
+      MiniserverSession.fencUnsupported = true;
+      this.ev.log?.(`fenc response unreadable, falling back to enc: ${(e as Error).message}`);
+      const i = this.pending.findIndex((p) => p.fenc);
+      if (i >= 0) { const [p] = this.pending.splice(i, 1); clearTimeout(p.timer); p.reject(new Error('Encrypted response could not be read')); }
+    }
+  }
+
+  private deliverLL(ll: LLResponse, fromFenc = false): void {
+    const c = norm(ll.control);
+    let i = this.pending.findIndex((p) => norm(p.cmd) === c);
+    if (i < 0 && (fromFenc || c.startsWith('dev/sys/fenc'))) i = this.pending.findIndex((p) => p.fenc);
+    if (i < 0) {
+      // encrypted commands echo the inner command or the enc wrapper; fall back to the oldest loose request
+      i = this.pending.findIndex((p) => p.loose);
+      if (i >= 0 && this.pending.length > 1 && !c.startsWith('dev/sys/')) i = -1;
+    }
+    if (i >= 0) {
+      const [p] = this.pending.splice(i, 1);
+      clearTimeout(p.timer);
+      p.resolve(ll);
+      return;
+    }
+    const f = this.files.findIndex((x) => norm(x.cmd) === c);
+    if (f >= 0) {
+      const [x] = this.files.splice(f, 1);
+      clearTimeout(x.timer);
+      x.reject(new Error(`Request failed (${ll.code})`));
+    }
   }
 
   private onFile(data: Uint8Array): void {
@@ -448,30 +507,36 @@ export class MiniserverSession implements FileRequester {
 
   // ------------------------------------------------------------------ requests
 
-  private async wire(cmd: string): Promise<string> {
-    const enc = this.cipher && (cmd.startsWith('authwithtoken/') || cmd.startsWith('jdev/sys/getjwt/') || cmd.startsWith('jdev/sys/refreshjwt/'));
-    if (!enc || !this.cipher) return cmd;
+  /** Commands that travel AES-encrypted on a ws:// connection (a no-op over TLS). */
+  private shouldEncrypt(cmd: string): boolean {
+    return cmd.startsWith('authwithtoken/') || cmd.startsWith('jdev/sys/getjwt/') || cmd.startsWith('jdev/sys/refreshjwt/') || cmd.startsWith('jdev/sys/killtoken/')
+      || cmd.startsWith('jdev/sys/getvisusalt/') || cmd.startsWith('jdev/sps/ios/') || cmd.startsWith('jdev/sps/checkuservisupwd/');
+  }
+
+  private async wire(cmd: string, fenc = false): Promise<string> {
+    if (!this.cipher || !this.shouldEncrypt(cmd)) return cmd;
     const next = randomSalt(4);
-    const plain = this.salt ? `nextSalt/${this.salt}/${next}/${cmd}` : cmd;
     const out = this.salt
-      ? await encryptRaw(this.cipher, plain)
-      : await encryptCommand(this.cipher, cmd, next);
+      ? await encryptRaw(this.cipher, `nextSalt/${this.salt}/${next}/${cmd}`, fenc)
+      : await encryptCommand(this.cipher, cmd, next, fenc);
     this.salt = next;
     return out;
   }
 
-  request(cmd: string, opts: { loose?: boolean; timeoutMs?: number } = {}): Promise<LLResponse> {
+  request(cmd: string, opts: { loose?: boolean; timeoutMs?: number; fenc?: boolean } = {}): Promise<LLResponse> {
     if (!isCommandAllowed(cmd, this.readOnly)) return Promise.reject(new ReadOnlyError(cmd));
     return new Promise<LLResponse>((resolve, reject) => {
       const sock = this.socket;
       if (!sock) { reject(new Error('Not connected')); return; }
+      const fenc = !!opts.fenc && !!this.cipher;
       const timer = setTimeout(() => {
         const i = this.pending.findIndex((p) => p.timer === timer);
         if (i >= 0) this.pending.splice(i, 1);
+        if (fenc) MiniserverSession.fencUnsupported = true; // no readable answer: retry with plain enc
         reject(new Error(`Timeout waiting for ${cmd.split('/').slice(0, 4).join('/')}`));
-      }, opts.timeoutMs ?? this.o.requestTimeoutMs ?? 15_000);
-      this.pending.push({ cmd, loose: !!opts.loose, resolve, reject, timer });
-      this.wire(cmd).then((w) => sock.send(w)).catch((e) => {
+      }, fenc ? Math.min(opts.timeoutMs ?? this.o.requestTimeoutMs ?? 15_000, 6000) : opts.timeoutMs ?? this.o.requestTimeoutMs ?? 15_000);
+      this.pending.push({ cmd, loose: !!opts.loose, fenc, resolve, reject, timer });
+      this.wire(cmd, fenc).then((w) => sock.send(w)).catch((e) => {
         clearTimeout(timer);
         const i = this.pending.findIndex((p) => p.timer === timer);
         if (i >= 0) this.pending.splice(i, 1);
@@ -502,6 +567,46 @@ export class MiniserverSession implements FileRequester {
     return this.request(full);
   }
 
+  /** Fetches the per-user visualization salt and builds the secured hash for `visuPw`. */
+  private async visuHash(visuPw: string): Promise<string> {
+    const r = await this.request(`jdev/sys/getvisusalt/${encodeURIComponent(this.o.user)}`, { loose: true });
+    if (r.code !== 200) throw new Error(`getvisusalt failed (${r.code})`);
+    return computeVisuHash(visuPw, parseKey2(r.value));
+  }
+
+  /**
+   * Secured control command (control.isSecured): `jdev/sps/ios/{hash}/{uuid}/{command}` where
+   * hash = HMAC(key, UPPER(hashAlg("{visuPw}:{salt}"))). Code 500 means the password was wrong.
+   * The password is only used to compute the hash and is never stored or logged here.
+   */
+  async sendSecured(uuid: string, command: string, visuPw: string): Promise<LLResponse> {
+    const full = `jdev/sps/ios/_/${uuid}/${command}`; // pre-check only (hash not known yet)
+    if (!isCommandAllowed(full, this.readOnly)) throw new ReadOnlyError(full);
+    const hash = await this.visuHash(visuPw);
+    const r = await this.request(`jdev/sps/ios/${hash}/${uuid}/${command}`, { loose: true });
+    if (r.code === 500) throw new VisuPasswordError();
+    return r;
+  }
+
+  /** Verifies a visualization password without triggering anything (`jdev/sps/checkuservisupwd/{hash}`). */
+  async checkVisuPassword(visuPw: string): Promise<boolean> {
+    const hash = await this.visuHash(visuPw);
+    const r = await this.request(`jdev/sps/checkuservisupwd/${hash}`, { loose: true });
+    return r.code === 200;
+  }
+
+  /** Invalidate the current token on the Miniserver (sign-out). Best effort, never throws. */
+  async killToken(): Promise<boolean> {
+    const a = this.auth;
+    if (!a || !this.socket) return false;
+    try {
+      const k = await this.request(`jdev/sys/getkey2/${encodeURIComponent(this.o.user)}`, { timeoutMs: 4000 });
+      const k2 = parseKey2(k.value);
+      const r = await this.request(await buildKillToken(this.o.user, a.token, k2.key, a.hashAlg), { loose: true, timeoutMs: 4000 });
+      return r.code === 200;
+    } catch (e) { this.ev.log?.(`killtoken failed: ${(e as Error).message}`); return false; }
+  }
+
   async getHistory(uuid: string): Promise<any[]> {
     const r = await this.request(`jdev/sps/io/${uuid}/gethistory`);
     const v = typeof r.value === 'string' ? safeJson(r.value) : r.value;
@@ -517,12 +622,17 @@ export class MiniserverSession implements FileRequester {
 
 class AuthRejected extends Error {}
 
+/** The visualization password was wrong (Miniserver Code 500 for jdev/sps/ios, or checkuservisupwd failed). */
+export class VisuPasswordError extends Error {
+  constructor() { super('Incorrect visualization password'); this.name = 'VisuPasswordError'; }
+}
+
 function safeJson(s: string): unknown { try { return JSON.parse(s); } catch { return null; } }
 
 /** enc of an already-assembled "nextSalt/prev/next/cmd" plaintext */
-async function encryptRaw(c: SessionCipher, plain: string): Promise<string> {
+async function encryptRaw(c: SessionCipher, plain: string, fenc = false): Promise<string> {
   const ct = await aesCbcZeroEncrypt(c.key, c.iv, new TextEncoder().encode(plain));
-  return `jdev/sys/enc/${encodeURIComponent(base64Encode(ct))}`;
+  return `jdev/sys/${fenc ? 'fenc' : 'enc'}/${encodeURIComponent(base64Encode(ct))}`;
 }
 
 export { decryptResponse };

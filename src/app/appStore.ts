@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { createSecretStore, type SecretStore } from '../lib/secrets';
 import type { ConnectionState } from '../lib/loxone/session';
 import type { StoredAuth } from '../lib/loxone/session';
 import { DEFAULT_MINISERVER_TZ } from '../lib/loxone/tz';
@@ -67,9 +68,49 @@ export const useApp = create<AppState>((set, get) => ({
   dismissToast: (id) => set((st) => ({ toasts: st.toasts.filter((t) => t.id !== id) })),
 }));
 
-export const loadProfile = (): Profile | null => {
-  try { const s = localStorage.getItem('lox.profile.v1'); return s ? (JSON.parse(s) as Profile) : null; } catch { return null; }
+/** Key of the sign-in token in the secret store. */
+export const AUTH_SECRET_KEY = 'auth.v1';
+
+type StoredProfile = Omit<Profile, 'auth'> & { auth?: StoredAuth | null };
+
+let secrets: SecretStore = createSecretStore();
+/** test hook */
+export function setSecretStore(s: SecretStore): void { secrets = s; }
+export function getSecretStore(): SecretStore { return secrets; }
+
+/**
+ * The profile (host, user, ...) is not secret and lives in localStorage; the token (`auth`) lives in the
+ * secret store (Keychain). A profile saved by an older build with the token inline is migrated: the token
+ * moves to the secret store and is removed from localStorage.
+ */
+export const loadProfile = async (): Promise<Profile | null> => {
+  let raw: StoredProfile | null;
+  try { const s = localStorage.getItem('lox.profile.v1'); raw = s ? (JSON.parse(s) as StoredProfile) : null; } catch { raw = null; }
+  if (!raw) return null;
+  let auth: StoredAuth | null = null;
+  try {
+    if (raw.auth) {
+      auth = raw.auth;
+      await secrets.set(AUTH_SECRET_KEY, JSON.stringify(auth));
+      const { auth: _drop, ...rest } = raw;
+      try { localStorage.setItem('lox.profile.v1', JSON.stringify(rest)); } catch { /* ignore */ }
+    } else {
+      const v = await secrets.get(AUTH_SECRET_KEY);
+      auth = v ? (JSON.parse(v) as StoredAuth) : null;
+    }
+  } catch (e) {
+    useApp.getState().toast(`Secure storage unavailable (${(e as Error).message}). Please sign in again.`, 'error');
+  }
+  return { ...raw, auth };
 };
-export const saveProfile = (p: Profile | null): void => {
-  try { if (p) localStorage.setItem('lox.profile.v1', JSON.stringify(p)); else localStorage.removeItem('lox.profile.v1'); } catch { /* ignore */ }
+
+export const saveProfile = async (p: Profile | null): Promise<void> => {
+  try {
+    if (p) { const { auth: _auth, ...rest } = p; localStorage.setItem('lox.profile.v1', JSON.stringify(rest)); } else localStorage.removeItem('lox.profile.v1');
+  } catch { /* ignore */ }
+  try {
+    if (p?.auth) await secrets.set(AUTH_SECRET_KEY, JSON.stringify(p.auth)); else await secrets.delete(AUTH_SECRET_KEY);
+  } catch (e) {
+    useApp.getState().toast(`Could not store the sign-in securely (${(e as Error).message}). You will need to sign in again next time.`, 'error');
+  }
 };

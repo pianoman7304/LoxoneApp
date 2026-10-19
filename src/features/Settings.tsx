@@ -28,7 +28,7 @@ export function Settings() {
         </dl>
         <div className="btn-row" style={{ marginTop: 'var(--s-3)' }}>
           <button className="btn" onClick={() => connection.reconnect()}>Reconnect</button>
-          <button className="btn danger" onClick={() => { connection.logout(); nav('/login'); }} data-testid="sign-out">Sign out</button>
+          <button className="btn danger" onClick={() => { void connection.logout(); nav('/login'); }} data-testid="sign-out">Sign out</button>
         </div>
       </div>
       <div className="panel">

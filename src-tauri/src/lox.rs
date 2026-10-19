@@ -2,7 +2,7 @@
 //! Doing this in Rust avoids CORS / mixed-content rules and lets us accept the self-signed
 //! certificates of LAN Miniservers. Frames are forwarded 1:1 (text as text, binary as base64).
 
-use std::{collections::HashMap, sync::atomic::{AtomicU32, Ordering}};
+use std::{collections::HashMap, sync::{atomic::{AtomicU32, Ordering}, Arc}, time::Duration};
 
 use base64::Engine;
 use futures_util::{SinkExt, StreamExt};
@@ -15,10 +15,13 @@ use tokio_tungstenite::{
     Connector,
 };
 
+/// Socket-open timeout. Without it a wrong IP waits for the OS TCP timeout (~75 s).
+const CONNECT_TIMEOUT_SECS: u64 = 8;
+
 #[derive(Default)]
 pub struct WsState {
     next: AtomicU32,
-    conns: Mutex<HashMap<u32, mpsc::UnboundedSender<Out>>>,
+    conns: Arc<Mutex<HashMap<u32, mpsc::UnboundedSender<Out>>>>,
 }
 
 enum Out {
@@ -46,7 +49,8 @@ pub struct HttpResult {
 pub async fn lox_http_get(url: String, timeout_ms: u64, accept_invalid_certs: bool) -> Result<HttpResult, String> {
     let client = reqwest::Client::builder()
         .danger_accept_invalid_certs(accept_invalid_certs)
-        .timeout(std::time::Duration::from_millis(timeout_ms))
+        .connect_timeout(Duration::from_secs(CONNECT_TIMEOUT_SECS))
+        .timeout(Duration::from_millis(timeout_ms))
         .build()
         .map_err(|e| e.to_string())?;
     let res = client.get(&url).send().await.map_err(|e| e.to_string())?;
@@ -78,16 +82,38 @@ pub async fn lox_ws_connect(
     } else {
         None
     };
-    let (stream, _) = connect_async_tls_with_config(req, None, false, connector)
-        .await
-        .map_err(|e| e.to_string())?;
+    let (stream, _) = tokio::time::timeout(
+        Duration::from_secs(CONNECT_TIMEOUT_SECS),
+        connect_async_tls_with_config(req, None, false, connector),
+    )
+    .await
+    .map_err(|_| format!("Could not reach the Miniserver (no answer within {CONNECT_TIMEOUT_SECS} s)"))?
+    .map_err(|e| e.to_string())?;
     let id = state.next.fetch_add(1, Ordering::SeqCst) + 1;
-    let (tx, mut rx) = mpsc::unbounded_channel::<Out>();
-    state.conns.lock().await.insert(id, tx);
-    let (mut write, mut read) = stream.split();
+    let (tx, rx) = mpsc::unbounded_channel::<Out>();
+    let conns = state.conns.clone();
+    conns.lock().await.insert(id, tx);
+    let (write, read) = stream.split();
     let _ = on_event.send(WsEvent::Open);
 
     tauri::async_runtime::spawn(async move {
+        // dead-connection cleanup: whichever way the loop ends, the entry is removed so that
+        // lox_ws_send to a closed socket fails ("no such connection") instead of "succeeding"
+        let cleanup = conns.clone();
+        run_connection(on_event, write, read, rx).await;
+        cleanup.lock().await.remove(&id);
+    });
+    Ok(id)
+}
+
+type Stream = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+async fn run_connection(
+    on_event: Channel<WsEvent>,
+    mut write: futures_util::stream::SplitSink<Stream, Message>,
+    mut read: futures_util::stream::SplitStream<Stream>,
+    mut rx: mpsc::UnboundedReceiver<Out>,
+) {
         loop {
             tokio::select! {
                 msg = read.next() => match msg {
@@ -110,7 +136,12 @@ pub async fn lox_ws_connect(
                     None => { let _ = on_event.send(WsEvent::Close { code: 1006, reason: "connection lost".into() }); break; }
                 },
                 out = rx.recv() => match out {
-                    Some(Out::Text(t)) => { if write.send(Message::text(t)).await.is_err() { break; } }
+                    Some(Out::Text(t)) => {
+                        if write.send(Message::text(t)).await.is_err() {
+                            let _ = on_event.send(WsEvent::Close { code: 1006, reason: "send failed".into() });
+                            break;
+                        }
+                    }
                     Some(Out::Close(code, reason)) => {
                         let _ = write.send(Message::Close(Some(CloseFrame { code: CloseCode::from(code), reason: reason.into() }))).await;
                         let _ = on_event.send(WsEvent::Close { code, reason: String::new() });
@@ -120,8 +151,6 @@ pub async fn lox_ws_connect(
                 }
             }
         }
-    });
-    Ok(id)
 }
 
 #[tauri::command]

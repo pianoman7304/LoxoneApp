@@ -26,6 +26,8 @@ const ALLOWED_PREFIX = [
   'dev/sys/checktoken/',
   'dev/sys/keyexchange/',
   'dev/sys/getvisusalt/',
+  'dev/sys/killtoken/',
+  'dev/sps/checkuservisupwd/',
   'authwithtoken/',
   'dev/sps/getStatisticInfo/',
   'dev/sps/getStatistic/',

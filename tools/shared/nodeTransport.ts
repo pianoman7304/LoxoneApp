@@ -32,7 +32,7 @@ export class NodeTransport implements Transport {
     ws.on('error', (e) => h.onError(e));
     return {
       send: (d) => ws.send(d),
-      close: (code, reason) => { try { ws.close(code ?? 1000, reason); } catch { ws.terminate(); } },
+      close: (code, reason) => { try { if (ws.readyState === WebSocket.OPEN) ws.close(code ?? 1000, reason); else ws.terminate(); } catch { ws.terminate(); } },
     };
   }
 }

@@ -124,6 +124,7 @@ function Controls({ control }: { control: LoxControl }) {
           <h3>Alarm system</h3>
           <div className="btn-row">
             {s.active ? <button className="btn danger" onClick={() => setConfirm('disarm')} data-testid="alarm-disarm">Disarm</button> : <button className="btn primary" onClick={() => setConfirm('arm')} data-testid="alarm-arm">Arm</button>}
+            {s.tone === 'alert' && <button className="btn" onClick={() => send(control, Commands.alarmQuit)} data-testid="alarm-quit">Acknowledge alarm</button>}
           </div>
           {confirm && <Confirm title={confirm === 'arm' ? 'Arm the alarm?' : 'Disarm the alarm?'} body="Armed or disarmed state is sent to the Miniserver immediately." confirmLabel={confirm === 'arm' ? 'Arm' : 'Disarm'} danger={confirm === 'disarm'} onCancel={() => setConfirm(null)} onConfirm={() => { send(control, confirm === 'arm' ? 'on' : 'off'); setConfirm(null); }} />}
         </div>
@@ -218,6 +219,7 @@ function DeviceView({ control }: { control: LoxControl }) {
         {sum.secondary && <div className="sub">{sum.secondary}</div>}
       </div>
       <Controls control={control} />
+      {control.isSecured && <p className="note" style={{ marginTop: 'var(--s-2)' }} data-testid="secured-note"><Icon name="lock" size={14} /> Protected by the visualization password.</p>}
       {descs.length > 0 && (
         <section className="section" style={{ marginTop: 'var(--s-4)' }}>
           <div className="toolbar"><h2 style={{ fontSize: 'var(--fs-lg)' }}>History</h2><RangeSelector value={range} onChange={setRange} /></div>

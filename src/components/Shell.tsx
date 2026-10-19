@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useApp } from '../app/appStore';
 import { ConnectionBanner } from './ConnectionBanner';
+import { VisuPasswordSheet } from './VisuPasswordSheet';
 import { Icon, type UiIcon } from './Icon';
 
 export const TABS: { to: string; label: string; icon: UiIcon; end?: boolean }[] = [
@@ -36,6 +37,7 @@ export function Shell() {
           <NavLink key={t.to} to={t.to} end={t.end} className="tab" aria-label={t.label}><Icon name={t.icon} /><span>{t.label}</span></NavLink>
         ))}
       </nav>
+      <VisuPasswordSheet />
       <div className="toasts" aria-live="polite">
         {toasts.map((t) => <div key={t.id} className="toast" data-kind={t.kind} role="status">{t.text}</div>)}
       </div>

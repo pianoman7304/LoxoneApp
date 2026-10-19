@@ -64,7 +64,7 @@ export function buildFixture(): Fixture {
 
   function add(c: Omit<LoxControl, 'uuidAction'> & { uuidAction?: string }): LoxControl {
     const uuidAction = c.uuidAction ?? uid();
-    const ctl = { ...c, uuidAction, isFavorite: false, isSecured: false, defaultRating: 0 } as LoxControl;
+    const ctl = { isFavorite: false, isSecured: false, defaultRating: 0, ...c, uuidAction } as LoxControl;
     controls[uuidAction] = ctl;
     const list = byType.get(ctl.type) ?? [];
     list.push(ctl);
@@ -148,8 +148,8 @@ export function buildFixture(): Fixture {
   for (const [r, n] of [['Wohnzimmer', 'Fenster Wohnzimmer'], ['Küche', 'Fenster Küche'], ['Schlafzimmer', 'Fenster Schlafzimmer'], ['Büro', 'Fenster Büro'], ['Bad OG', 'Dachfenster Bad']] as const) {
     add({ name: n, type: 'Window', room: roomIds[r], cat: catIds['Zugang'], details: { type: 0 }, states: { position: state('num', 0), direction: state('num', 0), targetPosition: state('num', 0), lockedReason: state('text', '') } });
   }
-  add({ name: 'Garagentor', type: 'Gate', room: roomIds['Garage'], cat: catIds['Zugang'], details: { animation: 0 }, states: { position: state('num', 0), active: state('num', 0), preventOpen: state('num', 0), preventClose: state('num', 0) } });
-  add({ name: 'Alarmanlage', type: 'Alarm', room: roomIds['Eingang'], cat: catIds['Sicherheit'], details: { presenceConnected: true }, states: { armed: state('num', 0), level: state('num', 0), nextLevel: state('num', 0), armedAt: state('num', 0), startTime: state('num', 0) } });
+  add({ isSecured: true, name: 'Garagentor', type: 'Gate', room: roomIds['Garage'], cat: catIds['Zugang'], details: { animation: 0 }, states: { position: state('num', 0), active: state('num', 0), preventOpen: state('num', 0), preventClose: state('num', 0) } });
+  add({ isSecured: true, name: 'Alarmanlage', type: 'Alarm', room: roomIds['Eingang'], cat: catIds['Sicherheit'], details: { presenceConnected: true }, states: { armed: state('num', 0), level: state('num', 0), nextLevel: state('num', 0), armedAt: state('num', 0), startTime: state('num', 0) } });
   add({ name: 'Türklingel Gong', type: 'Pushbutton', room: roomIds['Eingang'], cat: catIds['Zugang'], states: { active: state('num', 0) } });
   add({ name: 'Garagentor Taster', type: 'Pushbutton', room: roomIds['Garage'], cat: catIds['Zugang'], states: { active: state('num', 0) } });
   add({ name: 'Heizungsstatus', type: 'TextState', room: roomIds['Technik'], cat: catIds['Sensoren'], details: {}, states: { textAndIcon: state('text', 'Wärmepumpe: Heizbetrieb 35 °C') } });

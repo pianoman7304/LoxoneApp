@@ -40,6 +40,20 @@ export async function buildRefreshJwt(user: string, token: string, key: string, 
   return `jdev/sys/refreshjwt/${await computeTokenHmac(token, key, alg)}/${encodeURIComponent(user)}`;
 }
 
+export async function buildKillToken(user: string, token: string, key: string, alg: HashAlg): Promise<string> {
+  return `jdev/sys/killtoken/${await computeTokenHmac(token, key, alg)}/${encodeURIComponent(user)}`;
+}
+
+/**
+ * Secured-command hash (Communicating with the Miniserver V17, "Secured Commands"):
+ * visuPwHash = UPPER(hashAlg("{visuPw}:{salt}")); hash = HMAC_hashAlg(hexDecode(key), visuPwHash).
+ * `k` is the getvisusalt response ({key, salt, hashAlg}); hashAlg comes from that response.
+ */
+export async function computeVisuHash(visuPw: string, k: Key2Response): Promise<string> {
+  const visuPwHash = (await hashHex(k.hashAlg, `${visuPw}:${k.salt}`)).toUpperCase();
+  return hmacHex(k.hashAlg, hexDecode(k.key), visuPwHash);
+}
+
 export interface TokenInfo { token: string; validUntil: number; key?: string; unsecurePass?: boolean }
 
 /** validUntil is seconds since 2009-01-01. */
