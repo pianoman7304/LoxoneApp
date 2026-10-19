@@ -250,3 +250,6 @@ input[type='range'] { width: 100%; height: var(--tap); accent-color: var(--accen
 .assign-row + .assign-row { border-top: 1px solid var(--border); }
 .sheet-tall { max-height: min(86vh, 720px); }
 .sheet-scroll { overflow-y: auto; flex: 1; min-height: 0; }
+
+.pill-btn .count { margin-left: 6px; font-size: var(--fs-xs); color: var(--text-3); font-weight: 600; }
+.pill-btn[aria-pressed='true'] .count { color: inherit; }

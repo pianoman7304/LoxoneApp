@@ -293,3 +293,29 @@ test.describe('real room names and floors (P0-7)', () => {
     expect(box!.height).toBeLessThan(30); // one line
   });
 });
+
+test.describe('stats for all sensors (P0-8)', () => {
+  test('Insights lists room-controller series and activity lanes collected on this device', async ({ page }) => {
+    await loginDemo(page);
+    await gotoTab(page, 'Insights');
+    const cards = (suffix: string) => page.locator(`[data-testid="chart-card"][data-series$="${suffix}"]`);
+    await expect(cards(':local:tempActual').first()).toBeAttached();
+    await expect(cards(':local:tempTarget').first()).toBeAttached();
+    await page.getByRole('button', { name: 'Humidity' }).click();
+    await expect(cards(':local:humidityActual').first()).toBeAttached();
+    await page.getByRole('button', { name: 'Light' }).click();
+    await expect(cards(':local:value').first()).toBeAttached(); // lux sensor without Miniserver statistics
+    await page.getByRole('button', { name: 'Activity' }).click();
+    for (const s of [':local:activeMoods', ':local:position', ':local:armed', ':local:active']) await expect(cards(s).first()).toBeAttached();
+    await expect(cards(':local:activeMoods').first().locator('canvas')).toBeVisible({ timeout: 25_000 });
+    await expect(cards(':local:activeMoods').first().getByTestId('chart-source')).toContainText('Collected on this device');
+  });
+
+  test('the thermostat page shows its history', async ({ page }) => {
+    await loginDemo(page);
+    await openDevice(page, 'Raumregler Küche');
+    const cards = page.getByTestId('chart-card');
+    await expect(cards).toHaveCount(3); // temperature, target, humidity
+    await expect(cards.first().locator('canvas')).toBeVisible({ timeout: 25_000 });
+  });
+});

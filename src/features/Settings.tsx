@@ -6,6 +6,7 @@ import { validUntilToDate } from '../lib/loxone/auth';
 import { useHouseMapping, setFloor } from '../app/house';
 import { FloorPicker } from '../components/FloorPicker';
 import { resolveFloor } from '../lib/loxone/floors';
+import { isValidTimeZone } from '../lib/loxone/tz';
 
 export function Settings() {
   const { profile, settings, bridge, conn, model } = useApp();
@@ -40,6 +41,18 @@ export function Settings() {
           <span className="grow"><span className="title">Read-only mode</span><br /><span className="meta">{forced ? 'Enforced by the dev bridge' : 'Refuse every device command; charts and states keep working'}</span></span>
           <button role="switch" className="switch" aria-checked={forced || settings.readOnly} aria-label="Read-only mode" disabled={forced} onClick={() => connection.setReadOnly(!settings.readOnly)} data-testid="readonly-switch" />
         </label>
+      </div>
+      <div className="panel">
+        <h3>Miniserver clock</h3>
+        <p className="note" style={{ marginBottom: 'var(--s-3)' }}>Statistics are stamped with the Miniserver's local time and daily totals start at its midnight. Use the time zone set in Loxone Config.</p>
+        <div className="field">
+          <label htmlFor="tz">Time zone (IANA)</label>
+          <input id="tz" className="input" list="tz-list" defaultValue={settings.miniserverTz} autoCapitalize="none" autoCorrect="off" spellCheck={false}
+            aria-invalid={!isValidTimeZone(settings.miniserverTz)} data-testid="tz-input"
+            onChange={(e) => { const v = e.target.value.trim(); if (isValidTimeZone(v)) useApp.getState().setSettings({ miniserverTz: v }); }} />
+          <datalist id="tz-list">{['Europe/Zurich', 'Europe/Berlin', 'Europe/Vienna', 'Europe/Rome', 'Europe/Paris', 'Europe/London', 'UTC'].map((z) => <option key={z} value={z} />)}</datalist>
+          <span className="note">Default Europe/Zurich. Changes apply to the next chart load.</span>
+        </div>
       </div>
       <div className="panel">
         <h3>Appearance</h3>

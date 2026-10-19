@@ -34,7 +34,7 @@ export function Chart({ series, format, height = 180, color = 'chart-1', onScrub
   }, []);
 
   const data = useMemo<uPlot.AlignedData>(() => {
-    const hasBand = !!series.min && !!series.max && !series.digital && !series.bars;
+    const hasBand = !!series.min && !!series.max && !series.digital && !series.bars && !series.step;
     return hasBand
       ? [series.t, series.v, series.min!, series.max!]
       : [series.t, series.v];
@@ -70,7 +70,7 @@ export function Chart({ series, format, height = 180, color = 'chart-1', onScrub
           stroke,
           width: 2,
           fill: series.bars ? stroke : undefined,
-          paths: series.bars ? uPlot.paths.bars!({ size: [0.7, 40], radius: 0.15 }) : series.digital ? uPlot.paths.stepped!({ align: 1 }) : uPlot.paths.linear!(),
+          paths: series.bars ? uPlot.paths.bars!({ size: [0.7, 40], radius: 0.15 }) : series.digital || series.step ? uPlot.paths.stepped!({ align: 1 }) : uPlot.paths.linear!(),
           spanGaps: false,
           points: { show: false },
         },
@@ -89,7 +89,7 @@ export function Chart({ series, format, height = 180, color = 'chart-1', onScrub
     const ro = new ResizeObserver(() => { if (el.clientWidth > 0) u.setSize({ width: el.clientWidth, height }); });
     ro.observe(el);
     return () => { ro.disconnect(); u.destroy(); plot.current = null; };
-  }, [data, height, color, label, digits, series.bars, series.digital, series.t.length, hasBand, scheme]);
+  }, [data, height, color, label, digits, series.bars, series.digital, series.step, series.t.length, hasBand, scheme]);
 
   if (series.t.length === 0) return <div className="chart-empty" style={{ height }}>No data for this range</div>;
   return <div className="chart-host" ref={host} style={{ height }} role="img" aria-label={`${label} chart`} data-testid="chart" />;

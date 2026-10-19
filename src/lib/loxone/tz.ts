@@ -44,11 +44,7 @@ const naive = (y: number, mo: number, d: number, h = 0, mi = 0, s = 0) => Date.U
  * occurrence; non-existent times (spring-forward gap) resolve to just after the gap.
  */
 export function wallToUnix(naiveSec: number, tz: string): number {
-  const offs = new Set([tzOffsetSec(naiveSec - 86400, tz), tzOffsetSec(naiveSec + 86400, tz)]);
-  const valid: number[] = [];
-  for (const o of offs) { const c = naiveSec - o; if (tzOffsetSec(c, tz) === o) valid.push(c); }
-  if (valid.length) return Math.min(...valid);
-  return naiveSec - tzOffsetSec(naiveSec - 86400, tz);
+  return wallToUnixAll(naiveSec, tz)[0];
 }
 
 /** Local midnight (start of the local day) containing `unix`. */
@@ -73,14 +69,32 @@ export function startOfLocalYear(unix: number, tz: string, addYears = 0): number
   return wallToUnix(naive(p.year + addYears, 1, 1), tz);
 }
 
-/** V1 statistics timestamp (seconds since 2009 on the Miniserver's wall clock) to real unix time. */
+/** Every real instant (ascending) whose wall clock in `tz` equals `naiveSec`: two in the repeated DST hour, one normally, one for a gap. */
+export function wallToUnixAll(naiveSec: number, tz: string): number[] {
+  const offs = new Set([tzOffsetSec(naiveSec - 86400, tz), tzOffsetSec(naiveSec + 86400, tz)]);
+  const valid: number[] = [];
+  for (const o of offs) { const c = naiveSec - o; if (tzOffsetSec(c, tz) === o) valid.push(c); }
+  if (valid.length) return valid.sort((a, b) => a - b);
+  return [naiveSec - tzOffsetSec(naiveSec - 86400, tz)];
+}
+
+/** V1 statistics timestamp (seconds since 2009 on the Miniserver's wall clock) to real unix time (first occurrence). */
 export function loxLocalToUnix(ts: number, tz: string): number {
   return wallToUnix(ts + LOX_EPOCH, tz);
 }
 
+export function loxLocalToUnixCandidates(ts: number, tz: string): number[] {
+  return wallToUnixAll(ts + LOX_EPOCH, tz);
+}
+
+/** Wall-clock seconds since 2009 for a real unix time (what the Miniserver writes into V1 records / "until" values). */
+export function unixToLoxLocalSeconds(unix: number, tz: string): number {
+  return Math.floor(unix) + tzOffsetSec(unix, tz);
+}
+
 /** Real unix time to seconds since 2009 on the Miniserver's wall clock (for "until" values). */
 export function unixToLoxLocal(unix: number, tz: string): number {
-  return Math.floor(unix) + tzOffsetSec(unix, tz) - LOX_EPOCH;
+  return unixToLoxLocalSeconds(unix, tz) - LOX_EPOCH;
 }
 
 /** "YYYYMM" strings of the local months touched by [from, to]. */

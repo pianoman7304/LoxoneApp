@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../app/appStore';
 import { connection } from '../app/connection';
+import { makeReader, stateUuidsOf } from '../app/reader';
+import { useStateVersion } from '../app/stateStore';
 import { type RangeKey, type SeriesResult } from '../app/stats/repository';
 import { formatValue } from '../lib/loxone/format';
-import type { SeriesDescriptor } from '../lib/loxone/statistics';
+import { type SeriesDescriptor, localValue } from '../lib/loxone/statistics';
 import { Chart, lastValidIndex, readoutAt } from './Chart';
 
 export const RANGE_KEYS: RangeKey[] = ['1H', '24H', '7D', '30D', '1Y'];
@@ -17,17 +19,39 @@ export function RangeSelector({ value, onChange }: { value: RangeKey; onChange(r
   );
 }
 
+/** The control's current value for a series (what the hero number shows): used as the chart's "now" point. */
+export function useLiveValue(desc: SeriesDescriptor): number | undefined {
+  const model = useApp((s) => s.model);
+  const control = model?.controls.get(desc.controlUuid);
+  const uuids = useMemo(() => (control ? stateUuidsOf([control]) : []), [control]);
+  const v = useStateVersion(uuids);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => (model && control ? localValue(control, desc, makeReader(model)) : undefined), [model, control, desc, v]);
+}
+
 export function useSeries(desc: SeriesDescriptor, range: RangeKey, enabled = true): { result: SeriesResult | null; loading: boolean } {
   const [result, setResult] = useState<SeriesResult | null>(null);
   const [loading, setLoading] = useState(true);
+  const live = useLiveValue(desc);
+  const liveRef = useRef(live);
+  liveRef.current = live;
   const conn = useApp((s) => s.conn.phase);
   const online = conn === 'connected' || conn === 'degraded';
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
     setLoading(true);
-    connection.stats.getSeries(desc, range).then((r) => { if (!cancelled) { setResult(r); setLoading(false); } }).catch(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const run = (attempt: number) => {
+      connection.stats.getSeries(desc, range, liveRef.current).then((r) => {
+        if (cancelled) return;
+        setResult(r); setLoading(false);
+        // a series collected on this device may still be empty right after the app started: look again shortly
+        if (r.source === 'none' && !r.error && attempt < 6) timer = setTimeout(() => run(attempt + 1), 5000);
+      }).catch(() => { if (!cancelled) setLoading(false); });
+    };
+    run(0);
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [desc, range, enabled, online]);
   return { result, loading };
 }

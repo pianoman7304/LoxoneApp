@@ -16,7 +16,7 @@ import { activeMoodIds, moodsOf } from '../lib/loxone/controls';
 import { formatValue } from '../lib/loxone/format';
 import { comfortStepCommand, ircView } from '../lib/loxone/irc';
 import { unixToLoxLocal } from '../lib/loxone/tz';
-import { describeStatistics } from '../lib/loxone/statistics';
+import { describeSeries } from '../lib/loxone/statistics';
 import type { LoxControl } from '../lib/loxone/structure';
 import { makeReader } from '../app/reader';
 import { HistoryTimeline } from './History';
@@ -202,7 +202,7 @@ function DeviceView({ control }: { control: LoxControl }) {
   const [range, setRange] = useState<RangeKey>('24H');
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => { window.scrollTo(0, 0); }, []);
-  const descs = useMemo(() => describeStatistics(control), [control]);
+  const descs = useMemo(() => describeSeries(control), [control]);
   const sum = useControlSummary(control);
 
   const favs = settings.favourites ?? defaultFavourites(model);
@@ -228,8 +228,8 @@ function DeviceView({ control }: { control: LoxControl }) {
           </div>
         </section>
       )}
-      {descs.length === 0 && isSensor && control.type !== 'IRoomControllerV2' && (
-        <div className="panel" style={{ marginTop: 'var(--s-4)' }}><h3>History</h3><p className="note">No statistics are enabled for this sensor on the Miniserver. Enable them in Loxone Config to see charts.</p></div>
+      {descs.length === 0 && isSensor && (
+        <div className="panel" style={{ marginTop: 'var(--s-4)' }}><h3>History</h3><p className="note">No history for this device yet.</p></div>
       )}
       {control.details?.hasHistory && <div style={{ marginTop: 'var(--s-3)' }}><HistoryTimeline uuid={control.uuidAction} /></div>}
       <div className="panel">

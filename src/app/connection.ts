@@ -34,11 +34,20 @@ class ConnectionManager {
 
   constructor() {
     stateStore.onChange((uuid) => pendingStore.notifyState(uuid));
+    let tz = useApp.getState().settings.miniserverTz;
+    useApp.subscribe((st) => { if (st.settings.miniserverTz !== tz) { tz = st.settings.miniserverTz; this.applyTz(); } });
     pendingStore.onTimeout = (uuid, acked) => {
       if (acked) return; // acknowledged, simply no state change (e.g. already in that position)
       const name = useApp.getState().model?.controls.get(uuid)?.name;
       useApp.getState().toast(`${name ?? 'Device'}: no response from the Miniserver`, 'error');
     };
+  }
+
+  /** the Miniserver's zone drives V1 decoding and local-midnight boundaries (P0-9) */
+  applyTz(): void {
+    const tz = useApp.getState().settings.miniserverTz;
+    this.stats.setTz(tz);
+    if (this.session?.structure) this.stats.setClient(new MiniserverStatisticsClient(this.session, tz));
   }
 
   get currentSession(): MiniserverSession | null { return this.session; }
@@ -131,7 +140,8 @@ class ConnectionManager {
       const model = new StructureModel(s);
       app.setState({ model });
       void this.kv.set(`structure|${key}`, s);
-      this.stats.setClient(new MiniserverStatisticsClient(session));
+      this.applyTz();
+      this.stats.setClient(new MiniserverStatisticsClient(session, useApp.getState().settings.miniserverTz));
       this.collector.start(model);
     });
     session.on('auth', (a: StoredAuth) => {

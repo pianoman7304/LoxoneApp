@@ -11,6 +11,8 @@ export interface Series {
   digital?: boolean;
   /** draw as bars (per-interval consumption) */
   bars?: boolean;
+  /** draw step-after (hold the last value until the next change): change-driven recordings, setpoints */
+  step?: boolean;
 }
 
 export const FIVE_MIN = 300;
@@ -123,7 +125,30 @@ export function withGaps(s: Series, gapSec: number): Series {
     }
     t.push(s.t[i]); v.push(s.v[i]); min.push(s.min?.[i] ?? null); max.push(s.max?.[i] ?? null);
   }
-  return { t, v, min: s.min ? min : undefined, max: s.max ? max : undefined, digital: s.digital };
+  return { t, v, min: s.min ? min : undefined, max: s.max ? max : undefined, digital: s.digital, bars: s.bars, step: s.step };
+}
+
+/**
+ * Hold-last-value for change-only recordings: the Miniserver writes nothing while a value is unchanged, so
+ * the line must continue to "now". With a live value the final point is that value (the truth); without
+ * one the last recorded value is held, but only while it is younger than `gapSec` (a dead sensor stays a gap).
+ */
+export function extendToNow(s: Series, now: number, live: number | undefined, gapSec: number, changeOnly: boolean): Series {
+  if (s.t.length === 0) return s;
+  const lastT = s.t[s.t.length - 1];
+  if (lastT >= now - 60) return s;
+  let v: number | undefined;
+  if (live !== undefined && Number.isFinite(live)) v = live;
+  else if (changeOnly) {
+    const last = s.v[s.v.length - 1];
+    if (last !== null && now - lastT <= gapSec) v = last;
+  }
+  if (v === undefined) return s;
+  return {
+    ...s,
+    t: [...s.t, now], v: [...s.v, v],
+    min: s.min ? [...s.min, v] : undefined, max: s.max ? [...s.max, v] : undefined,
+  };
 }
 
 /** Downsample to at most `maxPoints` using min/max-preserving bucket reduction. */
@@ -146,5 +171,5 @@ export function downsample(s: Series, maxPoints: number): Series {
     mn.push(n ? lo : null);
     mx.push(n ? hi : null);
   }
-  return { t, v, min: mn, max: mx, digital: s.digital };
+  return { t, v, min: mn, max: mx, digital: s.digital, step: s.step };
 }

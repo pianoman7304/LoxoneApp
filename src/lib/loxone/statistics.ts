@@ -1,29 +1,46 @@
 import { LOX_EPOCH } from './auth';
-import type { LoxControl } from './structure';
+import { type StateReader, isLightOn } from './controls';
 import type { Sample } from './rollup';
+import type { LoxControl } from './structure';
+import { loxLocalToUnixCandidates, localMonthsBetween, localParts, unixToLoxLocalSeconds } from './tz';
 
 export interface DecodedRecords { t: number[]; values: number[][] }
 
+/** Zone used when none is given: the device's own (right while the phone is in the Miniserver's zone). */
+const clientZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 /**
- * V1 `binstatisticdata`: uint32 ts (seconds since 2009-01-01, *Miniserver local time*) + N float64.
- * `tzOffsetMinutes` is the Miniserver's UTC offset (east positive). If omitted, the client's own
- * zone at that moment is used (correct while the phone is in the Miniserver's zone).
+ * V1 `binstatisticdata`: uint32 ts (seconds since 2009-01-01 on the *Miniserver's wall clock*) + N float64.
+ * `tz` is an IANA zone (DST handled per record) or a fixed UTC offset in minutes (east positive). Without it
+ * the client's own zone is used.
  */
-export function v1LocalToUnix(ts: number, tzOffsetMinutes?: number): number {
-  const naive = ts + LOX_EPOCH; // the local wall clock encoded as if it were UTC
-  if (tzOffsetMinutes !== undefined) return naive - tzOffsetMinutes * 60;
-  const d = new Date(naive * 1000);
-  const real = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds());
-  return Math.floor(real.getTime() / 1000);
+export function v1LocalToUnix(ts: number, tz?: string | number): number {
+  if (typeof tz === 'number') return ts + LOX_EPOCH - tz * 60;
+  return loxLocalToUnixCandidates(ts, tz ?? clientZone())[0];
 }
 
-export function decodeV1(data: Uint8Array, nOutputs: number, tzOffsetMinutes?: number): DecodedRecords {
+/**
+ * Decodes V1 records. During the repeated hour of a DST fall-back the wall clock occurs twice; the
+ * Miniserver writes records in time order, so a record whose wall time maps to an instant that is not
+ * after the previous record is placed in the second occurrence.
+ */
+export function decodeV1(data: Uint8Array, nOutputs: number, tz?: string | number): DecodedRecords {
   const rec = 4 + 8 * nOutputs;
   const v = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const t: number[] = [];
   const values: number[][] = Array.from({ length: nOutputs }, () => []);
+  const zone = typeof tz === 'number' ? undefined : tz ?? clientZone();
+  let prev = -Infinity;
   for (let o = 0; o + rec <= data.byteLength; o += rec) {
-    t.push(v1LocalToUnix(v.getUint32(o, true), tzOffsetMinutes));
+    const raw = v.getUint32(o, true);
+    let u: number;
+    if (zone === undefined) u = v1LocalToUnix(raw, tz);
+    else {
+      const c = loxLocalToUnixCandidates(raw, zone);
+      u = c.find((x) => x > prev) ?? c[c.length - 1];
+    }
+    prev = u;
+    t.push(u);
     for (let k = 0; k < nOutputs; k++) values[k].push(v.getFloat64(o + 4 + 8 * k, true));
   }
   return { t, values };
@@ -42,12 +59,13 @@ export function decodeV2(data: Uint8Array, nOutputs: number): DecodedRecords {
   return { t, values };
 }
 
-export function encodeV1(records: { t: number; values: number[] }[], n: number, tzOffsetMinutes: number): Uint8Array {
+export function encodeV1(records: { t: number; values: number[] }[], n: number, tz: number | string): Uint8Array {
   const rec = 4 + 8 * n;
   const out = new Uint8Array(records.length * rec);
   const v = new DataView(out.buffer);
   records.forEach((r, i) => {
-    v.setUint32(i * rec, r.t + tzOffsetMinutes * 60 - LOX_EPOCH, true);
+    const local = typeof tz === 'number' ? r.t + tz * 60 : unixToLoxLocalSeconds(r.t, tz);
+    v.setUint32(i * rec, local - LOX_EPOCH, true);
     r.values.forEach((x, k) => v.setFloat64(i * rec + 4 + 8 * k, x, true));
   });
   return out;
@@ -68,26 +86,21 @@ export function toSamples(d: DecodedRecords, output = 0): Sample[] {
   return d.t.map((t, i) => ({ t, v: d.values[output][i] }));
 }
 
-/** "YYYYMM" strings covering [fromUnix, toUnix]. */
-export function monthsBetween(fromUnix: number, toUnix: number): string[] {
-  const out: string[] = [];
-  const a = new Date(fromUnix * 1000);
-  const b = new Date(toUnix * 1000);
-  let y = a.getFullYear(), m = a.getMonth();
-  while (y < b.getFullYear() || (y === b.getFullYear() && m <= b.getMonth())) {
-    out.push(`${y}${String(m + 1).padStart(2, '0')}`);
-    m++;
-    if (m > 11) { m = 0; y++; }
-  }
-  return out;
+/** "YYYYMM" strings (Miniserver-local months) covering [fromUnix, toUnix]. */
+export function monthsBetween(fromUnix: number, toUnix: number, tz: string = clientZone()): string[] {
+  return localMonthsBetween(fromUnix, toUnix, tz);
 }
 
-export function monthKeyIsPast(ym: string, now = new Date()): boolean {
-  const y = parseInt(ym.slice(0, 4), 10), m = parseInt(ym.slice(4), 10) - 1;
-  return y < now.getFullYear() || (y === now.getFullYear() && m < now.getMonth());
+/** True when the Miniserver-local month `ym` has ended. */
+export function monthKeyIsPast(ym: string, now: Date = new Date(), tz: string = clientZone()): boolean {
+  const y = parseInt(ym.slice(0, 4), 10), m = parseInt(ym.slice(4), 10);
+  const p = localParts(Math.floor(now.getTime() / 1000), tz);
+  return y < p.year || (y === p.year && m < p.month);
 }
 
 // ---------------------------------------------------------------- descriptors
+
+export type SeriesGroup = 'temperature' | 'humidity' | 'co2' | 'light' | 'energy' | 'activity';
 
 export interface SeriesDescriptor {
   /** stable cache key */
@@ -95,8 +108,10 @@ export interface SeriesDescriptor {
   controlUuid: string;
   controlName: string;
   label: string;
-  version: 1 | 2;
+  /** 1 / 2 = Miniserver statistics (V1 / V2); 0 = only collected on this device */
+  version: 0 | 1 | 2;
   format?: string;
+  /** a 0/1 lane (lights, windows, motion, alarm): drawn as steps */
   digital: boolean;
   /** V1: index of the output column; number of columns */
   outputIndex?: number;
@@ -105,34 +120,75 @@ export interface SeriesDescriptor {
   groupId?: string;
   output?: string;
   accumulated?: boolean;
-  /** recording interval in seconds (best effort), used as the gap threshold */
+  /**
+   * Recording interval in seconds (best effort). Gap threshold = intervalSec x 3, but never below 6 h for
+   * change-only series (the Miniserver writes nothing while a value is unchanged).
+   */
   intervalSec: number;
+  /** the Miniserver writes only on change (V1 frequency 1 and 8-12, V2 modes 1, 7 and 8-12) */
+  changeOnly: boolean;
+  /** draw with step-after (hold the last value): V1 frequency 1, V2 modes 1/7, digital lanes, target setpoints */
+  stepAfter: boolean;
+  /** name of the control state the collector samples locally and the live value comes from */
+  localState?: string;
+  /** value computed from several states instead of one number */
+  derive?: 'lightOn';
+  /** multiply the recorded value (positions are 0..1 on the wire, charted as %) */
+  valueScale?: number;
+  group?: SeriesGroup;
 }
 
 const V1_FREQ_SEC: Record<number, number> = { 1: 600, 2: 60, 3: 300, 4: 600, 5: 1800, 6: 3600, 8: 300, 9: 600, 10: 1800, 11: 3600, 12: 900 };
 const V2_MODE_SEC: Record<number, number> = { 1: 600, 7: 600, 8: 300, 9: 600, 10: 1800, 11: 3600, 12: 900 };
 
+/** Smallest gap (s) that is drawn as missing data on a change-only series. */
+export const CHANGE_ONLY_GAP_SEC = 6 * 3600;
+
+export const gapThresholdSec = (d: Pick<SeriesDescriptor, 'intervalSec' | 'changeOnly'>): number => (d.changeOnly ? Math.max(d.intervalSec, CHANGE_ONLY_GAP_SEC) : d.intervalSec);
+
+const v1ChangeOnly = (f: number) => f === 1 || f >= 8;
+const v2ChangeOnly = (m: number) => m === 1 || m === 7 || m >= 8;
+
+function sensorGroup(c: LoxControl): SeriesGroup | undefined {
+  const f = c.details?.format ?? '';
+  const n = c.name.toLowerCase();
+  if (/°/.test(f) || /temp/.test(n)) return 'temperature';
+  if (/ppm/i.test(f) || /co2|co₂/.test(n)) return 'co2';
+  if (/lx/i.test(f) || /helligkeit|lux/.test(n)) return 'light';
+  if (/%/.test(f)) return 'humidity';
+  return undefined;
+}
+
+/** Series the Miniserver itself records (statistic V1 / statisticV2). */
 export function describeStatistics(c: LoxControl): SeriesDescriptor[] {
   const out: SeriesDescriptor[] = [];
   if (c.statisticV2?.groups?.length) {
     for (const g of c.statisticV2.groups) {
       for (const dp of g.dataPoints ?? []) {
+        const hasState = !g.accumulated && !!c.states && dp.output in c.states;
         out.push({
           key: `${c.uuidAction}:v2:${g.id}:${dp.output}`,
           controlUuid: c.uuidAction, controlName: c.name, label: dp.title, version: 2,
           format: dp.format, digital: false, groupId: String(g.id), output: dp.output,
           accumulated: !!g.accumulated, intervalSec: (V2_MODE_SEC[g.mode] ?? 600) * 3,
+          changeOnly: v2ChangeOnly(g.mode), stepAfter: g.mode === 1 || g.mode === 7,
+          localState: hasState ? dp.output : undefined, group: c.type === 'Meter' ? 'energy' : sensorGroup(c),
         });
       }
     }
   } else if (c.statistic?.outputs?.length) {
     const n = c.statistic.outputs.length;
+    const f = c.statistic.frequency;
     for (const o of c.statistic.outputs) {
+      const digital = o.visuType === 1;
       out.push({
         key: `${c.uuidAction}:v1:${o.id}`,
         controlUuid: c.uuidAction, controlName: c.name, label: o.name, version: 1,
-        format: o.format, digital: o.visuType === 1, outputIndex: o.id, outputCount: n,
-        intervalSec: (V1_FREQ_SEC[c.statistic.frequency] ?? 600) * 3,
+        format: o.format, digital, outputIndex: o.id, outputCount: n,
+        intervalSec: (V1_FREQ_SEC[f] ?? 600) * 3,
+        changeOnly: v1ChangeOnly(f), stepAfter: f === 1 || digital,
+        localState: c.type === 'InfoOnlyAnalog' && o.id === 0 ? 'value' : undefined,
+        group: c.type === 'Meter' ? 'energy' : digital ? 'activity' : sensorGroup(c),
       });
     }
   }
@@ -141,6 +197,58 @@ export function describeStatistics(c: LoxControl): SeriesDescriptor[] {
 
 export function hasStatistics(c: LoxControl): boolean {
   return !!(c.statisticV2?.groups?.length || c.statistic?.outputs?.length);
+}
+
+/**
+ * Series collected on this device for every state worth charting (P0-8): the Miniserver only logs what
+ * was enabled in Loxone Config, so room controllers (actual, target, humidity, CO2), window contacts,
+ * lights, blinds, gates, motion and the alarm would otherwise have no history at all.
+ * States already covered by a Miniserver series are skipped (that series is also sampled locally).
+ */
+export function describeLocalSeries(c: LoxControl, covered: ReadonlySet<string> = new Set()): SeriesDescriptor[] {
+  const has = (state: string) => !!c.states && state in c.states && !covered.has(state);
+  const base = { controlUuid: c.uuidAction, controlName: c.name, version: 0 as const, intervalSec: 900, changeOnly: true };
+  const out: SeriesDescriptor[] = [];
+  const add = (state: string, label: string, o: Partial<SeriesDescriptor> & Pick<SeriesDescriptor, 'group'>) => {
+    if (!has(state)) return;
+    out.push({ ...base, key: `${c.uuidAction}:local:${state}`, label, digital: false, stepAfter: false, localState: state, ...o });
+  };
+  const tf = c.details?.format ?? '%.1f°';
+  switch (c.type) {
+    case 'InfoOnlyAnalog': add('value', c.name, { format: c.details?.format, group: sensorGroup(c) ?? 'activity' }); break;
+    case 'IRoomControllerV2':
+      add('tempActual', 'Temperature', { format: tf, group: 'temperature' });
+      add('tempTarget', 'Target', { format: tf, group: 'temperature', stepAfter: true });
+      add('humidityActual', 'Humidity', { format: '%.0f%%', group: 'humidity' });
+      add('co2', 'CO₂', { format: '%.0f ppm', group: 'co2' });
+      break;
+    case 'Meter': add('actual', 'Power', { format: c.details?.actualFormat ?? '%.2f kW', group: 'energy' }); break;
+    case 'InfoOnlyDigital': add('active', 'Active', { digital: true, stepAfter: true, group: 'activity', format: '%d' }); break;
+    case 'Window': add('position', 'Open', { format: '%.0f%%', valueScale: 100, group: 'activity', stepAfter: true }); break;
+    case 'Jalousie': add('position', 'Closed', { format: '%.0f%%', valueScale: 100, group: 'activity', stepAfter: true }); break;
+    case 'Gate': add('position', 'Open', { format: '%.0f%%', valueScale: 100, group: 'activity', stepAfter: true }); break;
+    case 'Dimmer': add('position', 'Level', { format: '%.0f%%', group: 'activity', stepAfter: true }); break;
+    case 'Switch': case 'TimedSwitch': case 'LightController': add('active', 'On', { digital: true, stepAfter: true, group: 'activity', format: '%d' }); break;
+    case 'Alarm': add('armed', 'Armed', { digital: true, stepAfter: true, group: 'activity', format: '%d' }); break;
+    case 'LightControllerV2': add('activeMoods', 'On', { digital: true, stepAfter: true, derive: 'lightOn', group: 'activity', format: '%d' }); break;
+    default: break;
+  }
+  return out;
+}
+
+/** Every chartable series of a control: Miniserver statistics plus device-collected ones. */
+export function describeSeries(c: LoxControl): SeriesDescriptor[] {
+  const ms = describeStatistics(c);
+  const covered = new Set(ms.map((d) => d.localState).filter(Boolean) as string[]);
+  return [...ms, ...describeLocalSeries(c, covered)];
+}
+
+/** Current value of a series' state (the number the collector records and the "now" point of the chart). */
+export function localValue(c: LoxControl, d: SeriesDescriptor, r: StateReader): number | undefined {
+  if (!d.localState) return undefined;
+  if (d.derive === 'lightOn') return isLightOn(c, r) ? 1 : 0;
+  const v = r.num(c, d.localState);
+  return v === undefined || !Number.isFinite(v) ? undefined : v * (d.valueScale ?? 1);
 }
 
 // ---------------------------------------------------------------- client
@@ -158,7 +266,10 @@ export function pickResolution(spanSec: number): Resolution {
 /** Downloads statistics one request at a time. */
 export class MiniserverStatisticsClient {
   private chain: Promise<unknown> = Promise.resolve();
-  constructor(private readonly io: FileRequester, private readonly tzOffsetMinutes?: number) {}
+  /** `tz`: the Miniserver's IANA zone (or a fixed offset in minutes) used to decode V1 wall-clock stamps and to name months */
+  constructor(private readonly io: FileRequester, readonly tz?: string | number) {}
+
+  private get zone(): string { return typeof this.tz === 'string' ? this.tz : clientZone(); }
 
   private serial<T>(fn: () => Promise<T>): Promise<T> {
     const run = this.chain.then(fn, fn);
@@ -168,7 +279,7 @@ export class MiniserverStatisticsClient {
 
   /** V1: one file per month. */
   fetchV1Month(controlUuid: string, ym: string, outputCount: number): Promise<DecodedRecords> {
-    return this.serial(async () => decodeV1(await this.io.requestFile(`binstatisticdata/${controlUuid}/${ym}`), outputCount, this.tzOffsetMinutes));
+    return this.serial(async () => decodeV1(await this.io.requestFile(`binstatisticdata/${controlUuid}/${ym}`), outputCount, this.tz));
   }
 
   fetchV2(controlUuid: string, mode: 'raw' | 'diff', fromUnix: number, toUnix: number, res: Resolution, groupId: string, output?: string): Promise<DecodedRecords> {
@@ -184,9 +295,9 @@ export class MiniserverStatisticsClient {
       const r = await this.fetchV2(d.controlUuid, mode, fromUnix, toUnix, mode === 'diff' && res === 'all' ? 'hour' : res, d.groupId!, d.output);
       return toSamples(r, 0);
     }
-    const months = monthsBetween(fromUnix, toUnix);
+    if (d.version === 0) return [];
     const all: Sample[] = [];
-    for (const ym of months) {
+    for (const ym of monthsBetween(fromUnix, toUnix, this.zone)) {
       const r = await this.fetchV1Month(d.controlUuid, ym, d.outputCount ?? 1);
       for (const s of toSamples(r, d.outputIndex ?? 0)) if (s.t >= fromUnix && s.t <= toUnix) all.push(s);
     }

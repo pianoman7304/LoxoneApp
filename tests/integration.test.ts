@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startMock, type MockServer } from '../tools/mock-miniserver/server';
 import { NodeTransport } from '../tools/shared/nodeTransport';
-import { MiniserverSession, type ConnectionState, ReadOnlyError, StructureModel, describeStatistics, MiniserverStatisticsClient } from '../src/lib/loxone';
+import { addLocalDays, startOfLocalDay, MiniserverSession, type ConnectionState, ReadOnlyError, StructureModel, describeStatistics, MiniserverStatisticsClient } from '../src/lib/loxone';
 
 let mock: MockServer;
 beforeAll(async () => { mock = await startMock({ port: 0, tick: false }); });
@@ -102,7 +102,7 @@ describe('session against the mock Miniserver', () => {
     s.start();
     await waitFor(() => s.connection.phase === 'connected');
     const model = new StructureModel(s.structure!);
-    const client = new MiniserverStatisticsClient(s);
+    const client = new MiniserverStatisticsClient(s, 'Europe/Zurich');
     const temp = [...model.controls.values()].find((c) => c.name === 'Temperatur Wohnen')!;
     const meter = [...model.controls.values()].find((c) => c.name === 'Stromzähler Haus')!;
     const now = Math.floor(Date.now() / 1000);
@@ -137,6 +137,62 @@ describe('session against the mock Miniserver', () => {
     await waitFor(() => s.connection.phase === 'connected');
     mock.kickAll(4005, 'user changed');
     await waitFor(() => s.connection.phase === 'needs-login');
+    s.stop();
+  });
+});
+
+describe('statistics time handling against the mock (P0-9)', () => {
+  it('V1 records are wall-clock stamped; decoded with the zone they land at "now", in order', async () => {
+    const { s } = make({ readOnly: true });
+    s.start();
+    await waitFor(() => s.connection.phase === 'connected');
+    const model = new StructureModel(s.structure!);
+    const client = new MiniserverStatisticsClient(s, 'Europe/Zurich');
+    const temp = [...model.controls.values()].find((c) => c.name === 'Temperatur Küche')!;
+    const now = Math.floor(Date.now() / 1000);
+    const d = describeStatistics(temp)[0];
+    const samples = await client.fetchSamples(d, now - 6 * 3600, now);
+    expect(samples.length).toBeGreaterThan(60);
+    expect(samples[samples.length - 1].t).toBeGreaterThan(now - 900);
+    expect(samples.every((x, i) => i === 0 || x.t > samples[i - 1].t)).toBe(true);
+    // decoded with a wrong zone the newest record would be in the future or hours old
+    const wrong = new MiniserverStatisticsClient(s, 'America/New_York');
+    const w = await wrong.fetchSamples(d, now - 40 * 3600, now + 40 * 3600);
+    expect(Math.max(...w.map((x) => x.t))).toBeGreaterThan(now + 3600);
+    s.stop();
+  });
+
+  it('V2 diff/day buckets begin at local midnight and the current day is partial', async () => {
+    const { s } = make({ readOnly: true });
+    s.start();
+    await waitFor(() => s.connection.phase === 'connected');
+    const model = new StructureModel(s.structure!);
+    const client = new MiniserverStatisticsClient(s, 'Europe/Zurich');
+    const meter = [...model.controls.values()].find((c) => c.name === 'Stromzähler Haus')!;
+    const energy = describeStatistics(meter)[1];
+    const now = Math.floor(Date.now() / 1000);
+    const from = startOfLocalDay(addLocalDays(now, -5, 'Europe/Zurich'), 'Europe/Zurich');
+    const rows = await client.fetchSamples(energy, from, now, 'day');
+    expect(rows.length).toBeGreaterThanOrEqual(5);
+    expect(rows.every((r) => startOfLocalDay(r.t, 'Europe/Zurich') === r.t)).toBe(true);
+    expect(rows[0].t).toBe(from);
+    const full = rows.slice(0, -1);
+    expect(full.every((r) => r.v > 20 && r.v < 80)).toBe(true); // ~ 2.2 kW average x 24 h
+    expect(rows[rows.length - 1].v).toBeLessThan(full[0].v + 1e-9 + 80);
+    s.stop();
+  });
+
+  it('live values and statistics agree (the mock starts every sensor at its own history)', async () => {
+    const { s, values } = make({ readOnly: true });
+    s.start();
+    await waitFor(() => s.connection.phase === 'connected');
+    const model = new StructureModel(s.structure!);
+    const client = new MiniserverStatisticsClient(s, 'Europe/Zurich');
+    const temp = [...model.controls.values()].find((c) => c.name === 'Temperatur Hallenbad')!;
+    const now = Math.floor(Date.now() / 1000);
+    const hist = await client.fetchSamples(describeStatistics(temp)[0], now - 3600, now);
+    const live = values.get(model.stateUuid(temp, 'value')!)!;
+    expect(Math.abs(hist[hist.length - 1].v - live)).toBeLessThan(0.6);
     s.stop();
   });
 });

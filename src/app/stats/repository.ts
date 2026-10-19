@@ -1,7 +1,8 @@
 import {
-  type Bucket, type Sample, type Series, FIVE_MIN, HOUR, bucketsToSeries, downsample, mergeSeries, rollup, rollupBuckets, samplesToSeries, withGaps,
+  type Bucket, type Sample, type Series, FIVE_MIN, HOUR, bucketsToSeries, downsample, extendToNow, mergeSeries, rollup, rollupBuckets, samplesToSeries, withGaps,
 } from '../../lib/loxone/rollup';
-import { type MiniserverStatisticsClient, type Resolution, type SeriesDescriptor, monthKeyIsPast, monthsBetween, toSamples } from '../../lib/loxone/statistics';
+import { type MiniserverStatisticsClient, type Resolution, type SeriesDescriptor, gapThresholdSec, monthKeyIsPast, monthsBetween, toSamples } from '../../lib/loxone/statistics';
+import { DEFAULT_MINISERVER_TZ, addLocalDays, startOfLocalDay, startOfLocalMonth } from '../../lib/loxone/tz';
 import type { KV } from '../kv';
 
 export type RangeKey = '1H' | '24H' | '7D' | '30D' | '1Y';
@@ -28,13 +29,17 @@ export interface SeriesResult { series: Series; source: Source; localSince?: num
  */
 export class StatsRepository {
   private clientRef: MiniserverStatisticsClient | null;
+  /** the Miniserver's IANA zone: V1 months and V2 day/month boundaries are local (P0-9, F04) */
+  tz: string;
   constructor(
     private readonly kv: KV,
     client: MiniserverStatisticsClient | null,
     private readonly now: () => number = () => Date.now() / 1000,
-  ) { this.clientRef = client; }
+    tz: string = DEFAULT_MINISERVER_TZ,
+  ) { this.clientRef = client; this.tz = tz; }
 
   setClient(c: MiniserverStatisticsClient | null): void { this.clientRef = c; }
+  setTz(tz: string): void { this.tz = tz; }
 
   // ------------------------------------------------------------- local samples
 
@@ -108,15 +113,38 @@ export class StatsRepository {
     return v;
   }
 
+  /**
+   * Requests are cut into chunks that end on LOCAL (Miniserver) midnights or month starts, so that a day
+   * bucket is a local day (a 23 h / 25 h day around DST included) and a finished chunk never changes:
+   * it is cached forever (keyed by chunk, not by the requested window, so the cache does not grow daily
+   * - F37). The chunk that contains "now" is cached for 2 minutes only.
+   */
+  private async chunked(d: SeriesDescriptor, kind: 'day' | 'month', res: Resolution, from: number, to: number, load: (a: number, b: number) => Promise<Sample[]>): Promise<Sample[]> {
+    const tz = this.tz, now = this.now();
+    const startOf = (t: number) => (kind === 'day' ? startOfLocalDay(t, tz) : startOfLocalMonth(t, tz));
+    const next = (t: number) => (kind === 'day' ? addLocalDays(t, 1, tz) : startOfLocalMonth(t, tz, 1));
+    const out: Sample[] = [];
+    for (let c = startOf(from); c <= to && out.length < 2_000_000; c = next(c)) {
+      const end = next(c) - 1;
+      const past = end < now;
+      const key = `${d.key}|${res}|${kind}|${c}|${tz}`;
+      const samples = await this.cached(past ? key : `${key}|cur|${Math.floor(now / 120)}`, past, 120, () => load(c, Math.min(end, Math.floor(now))));
+      out.push(...samples);
+    }
+    return out;
+  }
+
   private async fetchMiniserver(d: SeriesDescriptor, from: number, to: number): Promise<Sample[]> {
+    if (d.version === 0) return []; // collected on this device only
     const client = this.clientRef;
     if (!client) throw new Error('offline');
     const now = this.now();
+    const tz = this.tz;
     if (d.version === 1) {
       const all: Sample[] = [];
-      for (const ym of monthsBetween(from, to)) {
-        const past = monthKeyIsPast(ym, new Date(now * 1000));
-        const samples = await this.cached(`${d.key}|${ym}`, past, 120, async () => {
+      for (const ym of monthsBetween(from, to, tz)) {
+        const past = monthKeyIsPast(ym, new Date(now * 1000), tz);
+        const samples = await this.cached(`${d.key}|${ym}|${tz}`, past, 120, async () => {
           const r = await client.fetchV1Month(d.controlUuid, ym, d.outputCount ?? 1);
           return toSamples(r, d.outputIndex ?? 0);
         });
@@ -124,26 +152,29 @@ export class StatsRepository {
       }
       return all;
     }
-    // V2: immutable past (day aligned, cached forever) + today
-    const todayStart = Math.floor(now / DAY) * DAY;
     const span = to - from;
-    const res: Resolution = span <= 3 * DAY ? 'all' : span <= 40 * DAY ? 'hour' : 'day';
-    const out: Sample[] = [];
-    const fromAligned = Math.floor(from / DAY) * DAY;
-    if (fromAligned < todayStart) {
-      const end = Math.min(todayStart - 1, to);
-      out.push(...(await this.cached(`${d.key}|${res}|${fromAligned}|${end}`, true, 0, () => client.fetchSamples(d, fromAligned, end, res))));
+    if (d.accumulated) {
+      // consumption per bucket: `diff` sums the recorded differences. Day buckets must be LOCAL days.
+      const res: Resolution = span <= 3 * DAY ? 'hour' : 'day';
+      const rows = await this.chunked(d, res === 'hour' ? 'day' : 'month', res, from, to, (a, b) => client.fetchSamples(d, a, b, res));
+      return rows.filter((s) => s.t >= (res === 'day' ? startOfLocalDay(from, tz) : from - HOUR) && s.t <= to);
     }
-    if (to >= todayStart) {
-      const f = Math.max(from, todayStart);
-      out.push(...(await this.cached(`${d.key}|${res}|today|${Math.floor(f / 300)}`, false, 120, () => client.fetchSamples(d, f, to, res))));
+    // raw values: always request every recorded point ('all') and roll up locally; the semantics of raw+hour/day
+    // (sum or average?) are not pinned down by the spec (F38).
+    if (span <= 3 * DAY) {
+      return this.cached(`${d.key}|all|win|${Math.floor(from / 300)}|${Math.floor(to / 300)}`, false, 120, () => client.fetchSamples(d, from, to, 'all'));
     }
-    return out.filter((s) => s.t >= from && s.t <= to);
+    const rows = await this.chunked(d, 'month', 'all', from, to, (a, b) => client.fetchSamples(d, a, b, 'all'));
+    return rows.filter((s) => s.t >= from && s.t <= to);
   }
 
   // ------------------------------------------------------------- public API
 
-  async getSeries(d: SeriesDescriptor, range: RangeKey): Promise<SeriesResult> {
+  /**
+   * @param live the control's current value for this series (state store). Change-only recordings write nothing
+   *   while a value is unchanged, so the line is extended to "now" with the live value (hold-last-value).
+   */
+  async getSeries(d: SeriesDescriptor, range: RangeKey, live?: number): Promise<SeriesResult> {
     const r = RANGES[range];
     const to = Math.floor(this.now());
     const from = to - r.sec;
@@ -153,16 +184,17 @@ export class StatsRepository {
       const samples = await this.fetchMiniserver(d, from, to);
       ms = samplesToSeries(samples, d.digital);
     } catch (e) { error = (e as Error).message; }
-    const local = d.accumulated ? { series: { t: [], v: [] } as Series, since: undefined } : await this.getLocal(d.key, from, to);
     if (d.accumulated) {
-      // consumption per hour/day: sum the per-interval differences (never average them)
-      const bucketSec = range === '1H' || range === '24H' ? HOUR : DAY;
+      // consumption per hour / LOCAL day: sum the per-interval differences (never average them)
+      const hourly = range === '1H' || range === '24H';
+      const bucketOf = (t: number) => (hourly ? Math.floor(t / HOUR) * HOUR : startOfLocalDay(t, this.tz));
       const sums = new Map<number, number>();
-      ms.t.forEach((t, i) => { const b = Math.floor(t / bucketSec) * bucketSec; sums.set(b, (sums.get(b) ?? 0) + (ms.v[i] ?? 0)); });
+      ms.t.forEach((t, i) => { const b = bucketOf(t); sums.set(b, (sums.get(b) ?? 0) + (ms.v[i] ?? 0)); });
       const ts = [...sums.keys()].sort((a, b) => a - b);
       return { series: { t: ts, v: ts.map((t) => sums.get(t)!), bars: true }, source: ts.length ? 'miniserver' : 'none', error };
     }
-    let merged = mergeSeries(ms, { ...local.series, digital: d.digital }, d.intervalSec);
+    const local = await this.getLocal(d.key, from, to);
+    let merged = mergeSeries(ms, { ...local.series, digital: d.digital }, gapThresholdSec(d));
     merged.digital = d.digital;
     // coarse ranges: roll up to a sensible bucket so the band shows min/max
     const bucket = range === '1Y' ? DAY : range === '30D' || range === '7D' ? HOUR : 0;
@@ -170,8 +202,11 @@ export class StatsRepository {
       const bs = rollup(merged.t.map((t, i) => ({ t, v: merged.v[i] ?? NaN })), bucket);
       merged = bucketsToSeries(bs, d.digital);
     }
+    merged = extendToNow(merged, to, live, gapThresholdSec(d), d.changeOnly);
     merged = downsample(merged, r.maxPoints);
-    merged = withGaps(merged, Math.max(d.intervalSec, bucket * 2));
+    merged = withGaps(merged, Math.max(gapThresholdSec(d), bucket * 2));
+    // step-after only while points are the raw changes (not after rolling up to buckets)
+    merged.step = d.stepAfter && !bucket;
     const hasMs = ms.t.length > 0, hasLocal = local.series.t.length > 0;
     return { series: merged, source: hasMs && hasLocal ? 'both' : hasMs ? 'miniserver' : hasLocal ? 'local' : 'none', localSince: local.since, error };
   }

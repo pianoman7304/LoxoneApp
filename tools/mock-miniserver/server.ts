@@ -12,6 +12,7 @@ import { buildHeader, encodeTextEvents, encodeValueEvents } from '../../src/lib/
 import { rsaPkcs1Decrypt } from '../../src/lib/loxone/crypto';
 import { uuidToBytes } from '../../src/lib/loxone/uuid';
 import { LOX_EPOCH } from '../../src/lib/loxone/auth';
+import { addLocalDays, startOfLocalDay, startOfLocalMonth, startOfLocalYear, tzOffsetSec, unixToLoxLocalSeconds, wallToUnix } from '../../src/lib/loxone/tz';
 import type { LoxControl } from '../../src/lib/loxone/structure';
 import { buildFixture, type Fixture, MOODS } from './fixture';
 import { co2At, energyTotalAt, historyEntries, humidityAt, outdoorTemperatureAt, powerAt, seedOf, solarAt, solarTotalAt, temperatureAt } from './statsgen';
@@ -32,6 +33,8 @@ export interface MockOptions {
   maxClients?: number;
   /** send an "estimated" header before the exact one on large tables. Default true. */
   estimatedHeaders?: boolean;
+  /** IANA zone of the mock's clock: V1 records carry local wall-clock stamps, V2 day/month buckets are local. Default Europe/Zurich. */
+  tz?: string;
   /** visualization password for controls with isSecured (jdev/sps/ios). Default "visu". */
   visuPassword?: string;
   /** how `fenc` responses are framed: whole message as base64 (default), LL envelope with base64 value, or never answered */
@@ -76,7 +79,7 @@ const sha = (alg: string, s: string) => crypto.createHash(alg.toLowerCase()).upd
 const hmac = (alg: string, keyHex: string, s: string) => crypto.createHmac(alg.toLowerCase(), Buffer.from(keyHex, 'hex')).update(s).digest('hex');
 
 export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
-  const o = { user: 'demo', password: 'demo', visuPassword: 'visu', fencMode: 'body' as 'body' | 'envelope' | 'silent', hashAlg: 'SHA256' as const, requireEncryption: true, tick: true, tickMs: 3000, latencyMs: 0, maxClients: 31, estimatedHeaders: true, ...opts };
+  const o = { tz: 'Europe/Zurich', user: 'demo', password: 'demo', visuPassword: 'visu', fencMode: 'body' as 'body' | 'envelope' | 'silent', hashAlg: 'SHA256' as const, requireEncryption: true, tick: true, tickMs: 3000, latencyMs: 0, maxClients: 31, estimatedHeaders: true, ...opts };
   const log = o.log ?? (() => undefined);
   const fixture = buildFixture();
   const { structure, states } = fixture;
@@ -162,7 +165,7 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
 
   // ------------------------------------------------------------- history/statistics
   const nowSec = () => Math.floor(Date.now() / 1000);
-  const tzOffsetSec = (t: number) => -new Date(t * 1000).getTimezoneOffset() * 60;
+  void tzOffsetSec;
 
   function seriesFn(c: LoxControl, outputIdx = 0): (t: number) => number {
     const seed = seedOf(c.uuidAction);
@@ -181,9 +184,9 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
   }
 
   function binaryStatsV1(c: LoxControl, ym: string): Uint8Array {
-    const y = parseInt(ym.slice(0, 4), 10), m = parseInt(ym.slice(4, 6), 10) - 1;
-    const start = Math.floor(new Date(y, m, 1).getTime() / 1000);
-    const end = Math.min(Math.floor(new Date(y, m + 1, 1).getTime() / 1000), nowSec());
+    const y = parseInt(ym.slice(0, 4), 10), m = parseInt(ym.slice(4, 6), 10);
+    const start = wallToUnix(Date.UTC(y, m - 1, 1) / 1000, o.tz);
+    const end = Math.min(wallToUnix(Date.UTC(y, m, 1) / 1000, o.tz), nowSec());
     const n = c.statistic?.outputs.length ?? 1;
     const f = seriesFn(c);
     const count = Math.max(0, Math.floor((end - start) / 300));
@@ -191,9 +194,24 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
     const out = Buffer.alloc(count * rec);
     for (let i = 0; i < count; i++) {
       const t = start + i * 300;
-      out.writeUInt32LE(t + tzOffsetSec(t) - LOX_EPOCH, i * rec);
+      // seconds since 2009 on the Miniserver's WALL CLOCK (spec: "in local Miniserver-time"), DST included
+      out.writeUInt32LE(unixToLoxLocalSeconds(t, o.tz) - LOX_EPOCH, i * rec);
       for (let k = 0; k < n; k++) out.writeDoubleLE(f(t), i * rec + 4 + 8 * k);
     }
+    return out;
+  }
+
+  /** Start of every bucket of `unit` that overlaps [from, to]; day/month/year buckets begin at LOCAL midnights. */
+  function bucketStarts(from: number, to: number, unit: string, step: number): number[] {
+    const out: number[] = [];
+    const nextOf = (t: number): number => {
+      if (unit === 'day') return addLocalDays(t, 1, o.tz);
+      if (unit === 'month') return startOfLocalMonth(t, o.tz, 1);
+      if (unit === 'year') return startOfLocalYear(t, o.tz, 1);
+      return t + step;
+    };
+    let t = unit === 'day' ? startOfLocalDay(from, o.tz) : unit === 'month' ? startOfLocalMonth(from, o.tz) : unit === 'year' ? startOfLocalYear(from, o.tz) : Math.floor(from / step) * step;
+    while (t <= to && out.length < 30000) { out.push(t); t = nextOf(t); }
     return out;
   }
 
@@ -202,19 +220,48 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
     const outputs = output ? [output] : (g?.dataPoints.map((d) => d.output) ?? []);
     const modeStep: Record<number, number> = { 1: 600, 7: 600, 8: 300, 9: 600, 10: 1800, 11: 3600, 12: 900 };
     const unitStep: Record<string, number> = { hour: 3600, day: 86400, month: 30 * 86400, year: 365 * 86400 };
-    const step = kind === 'diff' ? (unitStep[unit] ?? 3600) : unit === 'all' ? (modeStep[g?.mode ?? 8] ?? 300) : (unitStep[unit] ?? 300);
     const hi = Math.min(to, nowSec());
-    const aligned = kind === 'diff' || unit !== 'all' ? Math.floor(from / step) * step : Math.ceil(from / step) * step;
-    const pts: number[] = [];
-    for (let t = aligned; t <= hi && pts.length < 30000; t += step) pts.push(t);
+    const step = unit === 'all' ? (modeStep[g?.mode ?? 8] ?? 300) : (unitStep[unit] ?? 300);
+    let pts: number[];
+    if (unit === 'all' && kind !== 'diff') {
+      const first = Math.ceil(from / step) * step;
+      pts = [];
+      for (let t = first; t <= hi && pts.length < 60000; t += step) pts.push(t);
+    } else pts = bucketStarts(from, hi, unit === 'all' ? 'hour' : unit, unit === 'all' ? 3600 : step);
+    const unitFor = unit === 'all' ? 'hour' : unit;
+    const nextStart = (t: number) => (unitFor === 'day' ? addLocalDays(t, 1, o.tz) : unitFor === 'month' ? startOfLocalMonth(t, o.tz, 1) : unitFor === 'year' ? startOfLocalYear(t, o.tz, 1) : t + step);
     const rec = 4 + 8 * outputs.length;
     const out = Buffer.alloc(pts.length * rec);
     const fns = outputs.map((oName) => v2Fn(c, oName));
     pts.forEach((t, i) => {
       out.writeUInt32LE(t, i * rec);
-      fns.forEach((f, k) => out.writeDoubleLE(kind === 'diff' ? Math.max(0, f(t + step) - f(t)) : f(t), i * rec + 4 + 8 * k));
+      // diff: sum of the recorded differences inside the bucket; the bucket that contains "now" is partial
+      fns.forEach((f, k) => out.writeDoubleLE(kind === 'diff' ? Math.max(0, f(Math.min(nextStart(t), Math.max(hi, t))) - f(t)) : f(t), i * rec + 4 + 8 * k));
     });
     return out;
+  }
+
+  // Start every simulated sensor at the value its own history has right now, so the live number and the
+  // last chart point agree from the first second (F45).
+  {
+    const t0 = nowSec();
+    for (const c of Object.values(controls)) {
+      if (c.type === 'InfoOnlyAnalog' && c.statistic) {
+        const digits = c.name.startsWith('CO') || c.name.startsWith('Luft') ? 0 : 2;
+        values.set(st(c, 'value'), Number(seriesFn(c)(t0).toFixed(digits)));
+      } else if (c.type === 'Meter') {
+        const solar = c.name === 'Photovoltaik';
+        values.set(st(c, 'actual'), Number((solar ? solarAt(t0) : powerAt(t0, 2.2)).toFixed(2)));
+        values.set(st(c, 'total'), Number((solar ? solarTotalAt(t0) : energyTotalAt(t0, 2.2)).toFixed(1)));
+      }
+    }
+    for (const c of Object.values(controls)) {
+      if (c.type !== 'IRoomControllerV2') continue;
+      const room = Object.values(controls).find((x) => x.type === 'InfoOnlyAnalog' && x.room === c.room && x.name.startsWith('Temperatur'));
+      const hum = Object.values(controls).find((x) => x.type === 'InfoOnlyAnalog' && x.room === c.room && x.name.startsWith('Luftfeuchte'));
+      if (room) values.set(st(c, 'tempActual'), num(st(room, 'value')));
+      if (hum) values.set(st(c, 'humidityActual'), num(st(hum, 'value')));
+    }
   }
 
   // ------------------------------------------------------------- animation
@@ -556,6 +603,8 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
         const room = Object.values(controls).find((x) => x.type === 'InfoOnlyAnalog' && x.room === c.room && x.name.startsWith('Temperatur'));
         const goal = room ? num(st(room, 'value')) : target - 0.4;
         setState(u, Number((num(u) + (goal - num(u)) * 0.3).toFixed(2)));
+        const hum = Object.values(controls).find((x) => x.type === 'InfoOnlyAnalog' && x.room === c.room && x.name.startsWith('Luftfeuchte'));
+        if (hum) setState(st(c, 'humidityActual'), num(st(hum, 'value')));
       }
     }
     const motion = Object.values(controls).find((x) => x.name === 'Bewegung Entrée');
