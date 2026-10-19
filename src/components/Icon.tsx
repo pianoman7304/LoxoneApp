@@ -1,8 +1,8 @@
 import type { IconName } from '../lib/loxone/controls';
 
-export type UiIcon = IconName | 'rooms' | 'insights' | 'house' | 'search' | 'chevron' | 'back' | 'settings' | 'alert' | 'check' | 'power' | 'refresh' | 'up' | 'down' | 'stop' | 'plus' | 'minus' | 'lock' | 'clock';
+export type UiIcon = IconName | 'rooms' | 'insights' | 'house' | 'search' | 'chevron' | 'back' | 'settings' | 'alert' | 'check' | 'power' | 'refresh' | 'up' | 'down' | 'stop' | 'plus' | 'minus' | 'lock' | 'clock' | 'flame' | 'snow' | 'more' | 'list' | 'cube' | 'map' | 'reset' | 'zoomin' | 'zoomout';
 
-const P: Record<UiIcon, string> = {
+export const ICON_PATHS: Record<UiIcon, string> = {
   home: 'M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10M10 19.5v-5h4v5',
   rooms: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   insights: 'M4 19V5M4 19h16M8 15l3-4 3 2 5-6',
@@ -40,13 +40,22 @@ const P: Record<UiIcon, string> = {
   plug: 'M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0zM12 17v4',
   motion: 'M12 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM9 21l1.500-6L8 13l2-5h4l1 3 3 1M13 15l2 6',
   info: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 11v5M12 8v.01',
+  flame: 'M12 3c1 3.500 5 5.500 5 10a5 5 0 0 1-10 0c0-2 1-3.500 2-4.500.2 1.500 1 2.200 1.800 2.500C10.500 8 11 5.500 12 3z',
+  snow: 'M12 3v18M4.200 7.500l15.600 9M4.200 16.500l15.600-9M9.500 4.500 12 6.500l2.500-2M9.500 19.500 12 17.500l2.500 2',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  cube: 'M12 3 4 7.500v9L12 21l8-4.500v-9zM12 12l8-4.500M12 12 4 7.500M12 12v9',
+  map: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14',
+  reset: 'M4 12a8 8 0 1 0 2.400-5.700M4 4v4.500h4.500',
+  zoomin: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4M11 8v6M8 11h6',
+  zoomout: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4M8 11h6',
   speaker: 'M5 9h3l5-4v14l-5-4H5zM16 9a4 4 0 0 1 0 6',
 };
 
 export function Icon({ name, size, className }: { name: UiIcon; size?: number; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
-      <path d={P[name] ?? P.info} />
+      <path d={ICON_PATHS[name] ?? ICON_PATHS.info} />
     </svg>
   );
 }

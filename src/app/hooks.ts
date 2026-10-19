@@ -24,11 +24,11 @@ export function useRoomSummary(roomUuid: string): RoomSummary {
   return useMemo(() => roomSummary(model, roomUuid, makeReader(model)), [model, roomUuid, v]);
 }
 
-/** Re-evaluate `fn` whenever any state of `controls` changes. */
-export function useDerived<T>(controls: LoxControl[], fn: (read: ReturnType<typeof makeReader>) => T): T {
+/** Re-evaluate `fn` whenever any state of `controls` changes (or any of `deps`, which `fn` closes over). */
+export function useDerived<T>(controls: LoxControl[], fn: (read: ReturnType<typeof makeReader>) => T, deps: readonly unknown[] = []): T {
   const model = useApp((s) => s.model)!;
   const uuids = useMemo(() => stateUuidsOf(controls), [controls]);
   const v = useStateVersion(uuids);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => fn(makeReader(model)), [model, controls, v]);
+  return useMemo(() => fn(makeReader(model)), [model, controls, v, ...deps]);
 }

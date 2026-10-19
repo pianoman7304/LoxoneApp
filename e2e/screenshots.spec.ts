@@ -26,7 +26,19 @@ for (const vp of VIEWPORTS) {
     const page = await ctx.newPage();
     const shot = async (n: string, name: string, opts: { full?: boolean } = {}) => {
       await settle(page);
-      await page.screenshot({ path: path.join(OUT, `${vp.name}-${n}-${name}.png`), fullPage: opts.full ?? false });
+      // full-page shots would show the fixed tab bar in the middle of the page (F46): hide it while capturing
+      if (opts.full) await page.evaluate(() => { const st = document.createElement('style'); st.id = 'shot-hide-tabbar'; st.textContent = '.tabbar{display:none!important}'; document.head.appendChild(st); });
+      // Tall pages: Chromium's own fullPage mode resizes the surface to the whole page, which fails above the GPU
+      // texture limit at 3x (Insights lists every sensor). Grow the viewport to the page height instead, capped.
+      const maxH = Math.floor(7_500 / vp.deviceScaleFactor);
+      if (opts.full) {
+        const h = await page.evaluate(() => document.documentElement.scrollHeight);
+        await page.setViewportSize({ width: vp.viewport.width, height: Math.max(vp.viewport.height, Math.min(h, maxH)) });
+        await page.waitForTimeout(250);
+      }
+      await page.screenshot({ path: path.join(OUT, `${vp.name}-${n}-${name}.png`) });
+      if (opts.full) await page.setViewportSize(vp.viewport);
+      if (opts.full) await page.evaluate(() => document.getElementById('shot-hide-tabbar')?.remove());
     };
     const nav = async (label: string) => { await page.getByRole('link', { name: label, exact: true }).first().click(); };
 
@@ -87,8 +99,27 @@ for (const vp of VIEWPORTS) {
     await page.waitForTimeout(1500);
     await shot('15', 'insights-co2-7d', { full: true });
 
+    // House: 2D plan per level, an overlay mode, the mapping screen, then the 3D scene (overview and peeled EG)
     await nav('House');
-    await shot('16', 'house');
+    await page.evaluate(() => { const st = JSON.parse(localStorage.getItem('lox.settings.v1') ?? '{}'); st.house = {}; localStorage.setItem('lox.settings.v1', JSON.stringify(st)); });
+    for (const l of ['OG', 'EG', 'UG']) {
+      await page.goto(`/house?e2e=1&renderer=2d&level=${l}`);
+      await expect(page.getByTestId(`plan-${l}`)).toBeVisible();
+      await page.waitForFunction(() => (window as any).__house?.ready);
+      await shot(`16${l === 'OG' ? 'a' : l === 'EG' ? 'b' : 'c'}`, `house-2d-${l.toLowerCase()}`, { full: true });
+    }
+    await page.goto('/house?e2e=1&renderer=2d&level=EG&mode=climate');
+    await expect(page.getByTestId('plan-EG')).toBeVisible();
+    await shot('16d', 'house-2d-climate', { full: true });
+    await page.goto('/house/map');
+    await expect(page.getByTestId('map-summary')).toBeVisible();
+    await shot('16e', 'house-map', { full: true });
+    await page.goto('/house?e2e=1&renderer=3d');
+    await page.waitForFunction(() => (window as any).__house?.ready === true, undefined, { timeout: 60_000 });
+    await shot('16f', 'house-3d-overview', { full: true });
+    await page.getByRole('group', { name: 'Level' }).getByRole('button', { name: 'EG', exact: true }).click();
+    await page.waitForTimeout(800);
+    await shot('16g', 'house-3d-eg-peeled', { full: true });
     await page.goto('/settings');
     await shot('17', 'settings', { full: true });
 

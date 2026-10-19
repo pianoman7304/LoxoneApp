@@ -1,16 +1,19 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useApp } from './app/appStore';
 import { connection } from './app/connection';
 import { Shell } from './components/Shell';
 import { DevicePage } from './features/DevicePage';
 import { Home } from './features/Home';
-import { House } from './features/House';
 import { Insights } from './features/Insights';
 import { Login } from './features/Login';
 import { RoomPage, Rooms } from './features/Rooms';
 import { Search } from './features/Search';
 import { Settings } from './features/Settings';
+
+// The House tab (plan, mapping, overlays) is loaded on demand; the 3D scene is a further chunk inside it.
+const House = lazy(() => import('./features/house/House').then((m) => ({ default: m.House })));
+const RoomMapping = lazy(() => import('./features/house/RoomMapping').then((m) => ({ default: m.RoomMapping })));
 
 function Splash({ text }: { text: string }) {
   return <div className="splash" data-testid="splash"><div><div className="spinner" /><p>{text}</p></div></div>;
@@ -39,7 +42,8 @@ export function App() {
         <Route path="rooms/:roomId" element={<RoomPage />} />
         <Route path="device/:id" element={<DevicePage />} />
         <Route path="insights" element={<Insights />} />
-        <Route path="house" element={<House />} />
+        <Route path="house" element={<Suspense fallback={<div className="skeleton house-skeleton" />}><House /></Suspense>} />
+        <Route path="house/map" element={<Suspense fallback={<div className="skeleton house-skeleton" />}><RoomMapping /></Suspense>} />
         <Route path="search" element={<Search />} />
         <Route path="settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -29,11 +29,13 @@ export interface HouseSettings {
   map: PersistedMap;
   /** the performance probe switched to 2D; remembered until the user picks 3D again */
   perfFallback: boolean;
+  /** load the far surroundings (terrain, neighbours, mountains) in the 3D view; desktop only */
+  surroundings: boolean;
 }
 export interface Toast { id: number; text: string; kind: 'info' | 'error' | 'success' }
 export interface BridgeDefaults { host: string; port: number; tls: boolean; user: string; serial: string; readOnly: boolean; mock: boolean }
 
-export const defaultSettings: Settings = { readOnly: false, favourites: null, pinnedRooms: null, floorOverrides: {}, theme: 'system', miniserverTz: DEFAULT_MINISERVER_TZ, floorsPromptDismissed: false, house: { renderer: 'auto', mode: 'lights', level: 'all', map: {}, perfFallback: false } };
+export const defaultSettings: Settings = { readOnly: false, favourites: null, pinnedRooms: null, floorOverrides: {}, theme: 'system', miniserverTz: DEFAULT_MINISERVER_TZ, floorsPromptDismissed: false, house: { renderer: 'auto', mode: 'lights', level: 'all', map: {}, perfFallback: false, surroundings: false } };
 
 function load<T>(key: string, fallback: T): T {
   try {

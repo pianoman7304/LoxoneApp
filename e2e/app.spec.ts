@@ -97,13 +97,6 @@ test('insights shows charts for sensors and meters', async ({ page }) => {
   await expect(page.getByTestId('chart-card').first().locator('canvas')).toBeVisible({ timeout: 25_000 });
 });
 
-test('house tab is a placeholder at /house', async ({ page }) => {
-  await loginDemo(page);
-  await gotoTab(page, 'House');
-  await expect(page).toHaveURL(/\/house$/);
-  await expect(page.getByTestId('house-placeholder')).toBeVisible();
-});
-
 test('"All lights off" only sends light commands', async ({ page }) => {
   await loginDemo(page);
   await page.getByTestId('all-lights-off').click();

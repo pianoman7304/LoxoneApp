@@ -18,9 +18,14 @@ export default defineConfig({
   reporter: [['list']],
   use: { baseURL: `http://127.0.0.1:${VITE_PORT}`, trace: 'retain-on-failure', colorScheme: 'light', reducedMotion: 'reduce' },
   projects: [
-    { name: 'desktop', testIgnore: /screenshots\.spec\.ts/, use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
-    { name: 'phone', testIgnore: /screenshots\.spec\.ts/, use: { ...devices['Desktop Chrome'], viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } },
-    { name: 'shots', testMatch: /screenshots\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    { name: 'desktop', testIgnore: [/screenshots\.spec\.ts/, /house3d\.spec\.ts/], use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
+    { name: 'phone', testIgnore: [/screenshots\.spec\.ts/, /house3d\.spec\.ts/], use: { ...devices['Desktop Chrome'], viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } },
+    // WebGL through SwiftShader (software). Separate project so a GPU-less CI can skip it: `npm run e2e:3d`.
+    {
+      name: 'house3d', testMatch: /house3d\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] } },
+    },
+    { name: 'shots', testMatch: /screenshots\.spec\.ts/, use: { ...devices['Desktop Chrome'], launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] } } },
   ],
   webServer: [
     { command: 'npx tsx tools/mock-miniserver/main.ts', port: MOCK_PORT, env, reuseExistingServer: !process.env.CI, timeout: 60_000 },

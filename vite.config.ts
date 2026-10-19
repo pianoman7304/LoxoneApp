@@ -14,6 +14,7 @@ export default defineConfig({
     proxy: { '/bridge': { target: bridge, ws: true, changeOrigin: true } },
     watch: { ignored: ['**/src-tauri/**'] },
   },
-  build: { target: 'es2022', chunkSizeWarningLimit: 900 },
-  test: { include: ['tests/**/*.test.ts'], environment: 'node', testTimeout: 15000 },
+  // the 3D scene chunk (three + react-three-fiber + drei) is ~1 MB raw / ~275 kB gzip and loaded only on /house (budget test in tests/bundle.test.ts)
+  build: { target: 'es2022', chunkSizeWarningLimit: 1100 },
+  test: { include: ['tests/**/*.test.ts'], environment: 'node', testTimeout: 15000, hookTimeout: 120000 },
 });
