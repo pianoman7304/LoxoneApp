@@ -98,7 +98,7 @@ function SourceNote({ result, unit, range }: { result: SeriesResult; unit: strin
       {result.source === 'both' && 'Miniserver statistics + collected on this device'}
       {result.source === 'local' && `Collected on this device${result.localSince ? ` since ${new Date(result.localSince * 1000).toLocaleDateString()}` : ''}`}
       {result.source === 'none' && (result.error ? `No data (${result.error})` : 'No data in this range')}
-      {unit ? ` · ${unit}` : ''}
+      {/[a-zA-Z]/.test(unit) ? ` · ${unit}` : ''}
     </>
   );
 }
@@ -131,7 +131,7 @@ export function ChartCard({ desc, range, title, link, height = 160, colorIndex =
     if (target && tgt.result && tgt.result.series.t.length > 0) out.push({ series: tgt.result.series, label: target.label, color: 'chart-2', dashed: true, hold: true, gapSec: gapThresholdSec(target) });
     return out;
   }, [result, tgt.result, target, desc, name, colorIndex]);
-  const summary = useMemo(() => (result ? chartSummary(result.series, `${name} ${desc.label}`.trim(), range, desc.format).text : ''), [result, name, desc, range]);
+  const summary = useMemo(() => (result ? chartSummary(result.series, name === desc.label || desc.label === '' ? name : `${name} ${desc.label}`, range, desc.format).text : ''), [result, name, desc, range]);
   const collecting = !!result && result.source === 'local' && result.sampleCount < 2;
   const sumId = `cs-${desc.key.replace(/[^a-z0-9]/gi, '')}`;
   // device pages pass the control label as the title: show it once
@@ -147,7 +147,7 @@ export function ChartCard({ desc, range, title, link, height = 160, colorIndex =
       </header>
       {!visible || (loading && !result) ? <div className="skeleton" style={{ height }} />
         : collecting ? (
-          <div className="chart-empty collecting" style={{ height }} data-testid="chart-collecting">
+          <div className="chart-empty collecting" style={{ minHeight: 84 }} data-testid="chart-collecting">
             <div><b>Collecting on this device{result!.localSince ? ` since ${fmtClock(result!.localSince)}` : ''}.</b><br />The chart fills in as values change.</div>
           </div>
         )

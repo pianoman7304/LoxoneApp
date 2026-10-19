@@ -4,6 +4,7 @@ import { connection } from '../app/connection';
 import { useControlSummary } from '../app/hooks';
 import { usePending } from '../app/pending';
 import type { LoxControl } from '../lib/loxone/structure';
+import { displayRoomName } from '../lib/house/names';
 import { Icon } from './Icon';
 
 interface Props { control: LoxControl; roomName?: string; showRoom?: boolean }
@@ -54,7 +55,7 @@ export const DeviceCard = memo(function DeviceCard({ control, roomName, showRoom
           <span className={`card-value${small ? ' small' : ''}`} data-testid="card-value">{s.primary}</span>
           {s.secondary && <span className="card-sub" style={{ display: 'block' }}>{s.secondary}</span>}
           <span className="card-name" style={{ display: 'block', marginTop: 4 }}>{control.name}</span>
-          {showRoom && roomName && <span className="card-room" style={{ display: 'block' }}>{roomName}</span>}
+          {showRoom && roomName && <span className="card-room" style={{ display: 'block' }}>{displayRoomName(roomName)}</span>}
         </span>
       </button>
       {!toggles && <span className="chevron" aria-hidden="true"><Icon name="chevron" /></span>}

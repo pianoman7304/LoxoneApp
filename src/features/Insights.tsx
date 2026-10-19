@@ -67,7 +67,7 @@ export function Insights() {
 
   return (
     <>
-      <PageHead title="Insights" sub="Sensor history from the Miniserver and this device" />
+      <PageHead title="Insights" sub="Sensor history" />
       <div className="chips-scroll" role="group" aria-label="Chart group" data-testid="groups" style={{ marginBottom: 'var(--s-3)' }}>
         {GROUPS.map((g) => <button key={g.id} className="pill-btn" aria-pressed={group === g.id} onClick={() => setG(g.id)}>{g.label}<span className="count">{counts[g.id]}</span></button>)}
       </div>

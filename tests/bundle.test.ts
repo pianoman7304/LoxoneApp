@@ -6,7 +6,7 @@ import { buildTo, kb, measure, type ChunkSize } from '../scripts/bundle-size';
 
 /** Budgets (review 4.9): the 3D chunk <= 300 kB gzip and loaded only on /house; the main bundle stays lean; no CDN anywhere. */
 const SCENE_BUDGET = 300_000;
-const MAIN_BUDGET = 165_000; // round 3 (chart pipeline, Insights v2, pending, labels) grew the main bundle: re-baseline, still no three.js in it
+const MAIN_BUDGET = 158_000; // round 3 (chart pipeline, Insights v2, pending, labels) grew the main bundle: re-baseline, still no three.js in it
 
 let out: string;
 let sizes: ChunkSize[];

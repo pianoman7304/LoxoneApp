@@ -71,7 +71,7 @@ export function RoomMapping() {
   return (
     <>
       <PageHead title="Map rooms" sub={<span data-testid="map-summary">{summary.mapped} of {summary.total} rooms linked{summary.suggested ? ` · ${summary.suggested} to check` : ''}{groups.excluded.length ? ` · ${groups.excluded.length} not Loxone rooms` : ''}</span>} back={{ to: '/house', label: 'House' }} />
-      <div className="btn-row" style={{ margin: 'var(--s-2) 0 var(--s-3)', flexWrap: 'wrap' }}>
+      <div className="map-actions">
         <button className="btn primary" disabled={summary.suggested === 0} onClick={() => setHouse({ map: acceptSuggestions(entries, map) })} data-testid="accept-suggestions">{summary.suggested ? `Accept ${summary.suggested} ${summary.suggested === 1 ? 'suggestion' : 'suggestions'}` : 'Accept suggestions'}</button>
         <button className="btn" disabled={unmappedNone.length === 0} onClick={() => setConfirmRest(true)} data-testid="mark-rest">Mark the other {unmappedNone.length} as not Loxone rooms</button>
         <button className="btn" onClick={() => setConfirmReset(true)} disabled={Object.keys(map).length === 0}>Reset</button>

@@ -417,3 +417,6 @@ a { color: var(--accent); text-decoration: none; }
 [hidden] { display: none !important; }
 .room-sub { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
 .show-on-plan { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; font-weight: 600; font-size: var(--fs-sm); }
+.map-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); margin: var(--s-2) 0 var(--s-3); }
+.map-actions .btn { width: 100%; }
+.map-actions [data-testid='accept-suggestions'], .map-actions [data-testid='mark-rest'] { grid-column: 1 / -1; }

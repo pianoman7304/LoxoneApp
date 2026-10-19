@@ -13,6 +13,8 @@ export interface Series {
   bars?: boolean;
   /** draw step-after (hold the last value until the next change): change-driven recordings, setpoints */
   step?: boolean;
+  /** the points are hour / day buckets (min and max are the bucket extent) */
+  bucketed?: boolean;
 }
 
 export const FIVE_MIN = 300;
@@ -166,7 +168,8 @@ export function extendToNow(s: Series, now: number, live: number | undefined, ga
   return {
     ...s,
     t: [...s.t, now], v: [...s.v, v],
-    min: s.min ? [...s.min, v] : undefined, max: s.max ? [...s.max, v] : undefined,
+    // a rolled-up band keeps its last extent (no wedge down to the single live value); a raw series has min = max = value anyway
+    min: s.min ? [...s.min, s.bucketed ? s.min[s.min.length - 1] ?? v : v] : undefined, max: s.max ? [...s.max, s.bucketed ? s.max[s.max.length - 1] ?? v : v] : undefined,
   };
 }
 

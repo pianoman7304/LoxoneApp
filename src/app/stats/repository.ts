@@ -301,7 +301,7 @@ export class StatsRepository {
       const pts = merged.t.map((t, i) => ({ t, v: merged.v[i] ?? NaN }));
       const weighted = d.changeOnly || d.stepAfter;
       const bs = weighted ? rollupTimeWeighted(pts, { ...win, maxHoldSec: gap, endAt: to }) : rollupWith(pts, win);
-      merged = bucketsToSeries(bs, d.digital);
+      merged = { ...bucketsToSeries(bs, d.digital), bucketed: true };
     }
     merged = extendToNow(merged, to, live, gap, d.changeOnly);
     merged = downsample(merged, r.maxPoints);
