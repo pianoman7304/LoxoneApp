@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useApp } from '../app/appStore';
 import { connection } from '../app/connection';
 import { defaultFavourites } from '../app/favourites';
@@ -198,7 +198,6 @@ export function DevicePage() {
 function DeviceView({ control }: { control: LoxControl }) {
   const model = useApp((s) => s.model)!;
   const settings = useApp((s) => s.settings);
-  const nav = useNavigate();
   const [range, setRange] = useState<RangeKey>('24H');
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => { window.scrollTo(0, 0); }, []);
@@ -241,7 +240,6 @@ function DeviceView({ control }: { control: LoxControl }) {
         </dl>
         <div className="btn-row" style={{ marginTop: 'var(--s-3)' }}>
           <button className="btn" onClick={togglePin} aria-pressed={pinned} data-testid="pin">{pinned ? 'Remove from Home' : 'Pin to Home'}</button>
-          <button className="btn" onClick={() => nav(-1)}>Back</button>
         </div>
       </div>
       <StatesTable control={control} />

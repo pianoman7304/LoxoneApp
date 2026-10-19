@@ -319,3 +319,72 @@ test.describe('stats for all sensors (P0-8)', () => {
     await expect(cards.first().locator('canvas')).toBeVisible({ timeout: 25_000 });
   });
 });
+
+test.describe('phone layout (P0-5, P0-6)', () => {
+  test('no screen scrolls sideways', async ({ page }) => {
+    await loginDemo(page);
+    for (const path of ['/', '/rooms', '/insights', '/search', '/settings', '/house']) {
+      await page.goto(path);
+      await page.waitForTimeout(300);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(over, path).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test('settings text stays inside its cards and floors use a full-width picker', async ({ page }) => {
+    await loginDemo(page);
+    await page.goto('/settings');
+    const card = page.locator('.panel').nth(1); // Safety
+    await expect(card).toContainText('Read-only mode');
+    const cb = await card.boundingBox();
+    const meta = await card.locator('.meta').first().boundingBox();
+    expect(meta!.x + meta!.width).toBeLessThanOrEqual(cb!.x + cb!.width + 1);
+    await expect(page.locator('select')).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Floor for Küche' })).toBeVisible();
+  });
+
+  test('detail pages keep the back link on screen while scrolling and have no duplicate Back button', async ({ page }) => {
+    await loginDemo(page);
+    await openDevice(page, 'Licht Wohnen');
+    await expect(page.getByRole('button', { name: 'Back', exact: true })).toHaveCount(0);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(200);
+    const back = page.getByTestId('page-head').getByRole('link', { name: /back/i });
+    await expect(back).toBeInViewport();
+    await back.click();
+    await expect(page).toHaveURL(/\/rooms\//);
+  });
+
+  test('links are not underlined', async ({ page }) => {
+    await loginDemo(page);
+    const deco = await page.getByRole('link', { name: 'Settings' }).first().evaluate((el) => getComputedStyle(el).textDecorationLine);
+    expect(deco).toBe('none');
+  });
+
+  test('the offline banner is sticky and the page header sits below it', async ({ page }) => {
+    await loginDemo(page);
+    await mockGet('/__mock/kick?code=4007');
+    const banner = page.getByTestId('connection-banner');
+    await expect(banner).toBeVisible({ timeout: 10_000 });
+    expect(await banner.evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
+    const h = await banner.evaluate((el) => el.getBoundingClientRect().height);
+    const top = await page.getByTestId('page-head').evaluate((el) => parseFloat(getComputedStyle(el).top));
+    expect(Math.abs(top - h)).toBeLessThan(2);
+  });
+
+  test('an edge swipe from the left edge goes back (fallback gesture)', async ({ page }) => {
+    await loginDemo(page);
+    test.skip(!(await page.evaluate(() => 'ontouchstart' in window)), 'touch only');
+    await gotoTab(page, 'Rooms');
+    await page.getByTestId('floor-EG').getByText('EG Wohnen').click();
+    await expect(page).toHaveURL(/\/rooms\/.+/);
+    await page.evaluate(() => {
+      const mk = (type: string, x: number, y: number) => {
+        const t = new Touch({ identifier: 1, target: document.body, clientX: x, clientY: y });
+        window.dispatchEvent(new TouchEvent(type, { touches: type === 'touchend' ? [] : [t], changedTouches: [t], bubbles: true }));
+      };
+      mk('touchstart', 6, 400); mk('touchmove', 60, 405); mk('touchend', 150, 410);
+    });
+    await expect(page).toHaveURL(/\/rooms$/);
+  });
+});

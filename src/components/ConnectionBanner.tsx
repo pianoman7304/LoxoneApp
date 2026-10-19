@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { connection } from '../app/connection';
 import { useApp } from '../app/appStore';
 import { Link } from 'react-router-dom';
@@ -36,11 +36,24 @@ export function ConnectionBanner() {
   const stale = useApp((s) => s.stale);
   const snapshotAt = useApp((s) => s.snapshotAt);
   const now = useNow();
-  if (conn.phase === 'connected' && !stale) return null;
+  const ref = useRef<HTMLDivElement>(null);
+  const visible = !(conn.phase === 'connected' && !stale);
+  // the sticky page header sits below the banner: publish its height as --banner-h
+  useEffect(() => {
+    const root = document.documentElement;
+    const el = ref.current;
+    if (!visible || !el) { root.style.setProperty('--banner-h', '0px'); return; }
+    const set = () => root.style.setProperty('--banner-h', `${el.offsetHeight}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => { ro.disconnect(); root.style.setProperty('--banner-h', '0px'); };
+  }, [visible]);
+  if (!visible) return null;
   const last = conn.lastUpdate ?? (stale ? snapshotAt ?? undefined : undefined);
   const retry = conn.reconnectInMs ? ` · retrying in ${Math.ceil(conn.reconnectInMs / 1000)} s` : '';
   return (
-    <div className="banner" data-phase={conn.phase} role="status" data-testid="connection-banner">
+    <div className="banner" ref={ref} data-phase={conn.phase} role="status" data-testid="connection-banner">
       <span className="dot" />
       <span className="grow">
         <b>{TEXT[conn.phase] ?? conn.phase}</b>

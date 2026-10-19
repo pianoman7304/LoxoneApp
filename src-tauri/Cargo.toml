@@ -26,6 +26,10 @@ reqwest = { version = "0.12", default-features = false, features = ["native-tls"
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 security-framework = "3"
+objc2 = "0.6"
+
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-haptics = "2"
 
 [profile.release]
 lto = true

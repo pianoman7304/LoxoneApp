@@ -1,5 +1,6 @@
 import { MiniserverSession, VisuPasswordError, type ConnectionState, type StoredAuth } from '../lib/loxone/session';
 import { askVisuPassword, visuCache } from './visu';
+import { haptic } from '../lib/haptics';
 import { MiniserverStatisticsClient } from '../lib/loxone/statistics';
 import { ReadOnlyError } from '../lib/loxone/readonly';
 import { StructureModel, type LoxControl, type LoxStructure } from '../lib/loxone/structure';
@@ -208,13 +209,15 @@ class ConnectionManager {
     if (!s || s.connection.phase === 'offline' || s.connection.phase === 'connecting') { app.toast('Not connected', 'error'); return false; }
     if (control.isSecured && !this.readOnly()) return this.sendSecured(s, control, command);
     pendingStore.begin(uuid, stateUuidsOf([control]));
+    haptic.tap();
     try {
       const r = await s.sendControl(uuid, command);
-      if (r.code !== 200) { pendingStore.fail(uuid); app.toast(`${control.name}: command failed (${r.code})`, 'error'); return false; }
+      if (r.code !== 200) { pendingStore.fail(uuid); haptic.error(); app.toast(`${control.name}: command failed (${r.code})`, 'error'); return false; }
       pendingStore.ack(uuid);
+      haptic.success();
       return true;
     } catch (e) {
-      pendingStore.fail(uuid);
+      pendingStore.fail(uuid); haptic.error();
       if (e instanceof ReadOnlyError) app.toast('Read-only mode is on – commands are disabled', 'info');
       else app.toast(`${control.name}: ${(e as Error).message}`, 'error');
       return false;
