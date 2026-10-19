@@ -1,0 +1,13 @@
+node_modules
+dist
+.env.local
+.env.*.local
+src-tauri/target
+src-tauri/gen/apple/build
+src-tauri/gen/apple/Externals
+src-tauri/gen/apple/*.xcodeproj/xcuserdata
+playwright-report
+test-results
+.DS_Store
+*.log
+.cache

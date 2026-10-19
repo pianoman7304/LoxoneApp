@@ -1,0 +1,1398 @@
+[
+ {
+  "id": "Room_UG_hallenbad",
+  "level": "UG",
+  "slug": "hallenbad",
+  "displayName": "Hallenbad",
+  "polygon": [
+   [
+    2.1,
+    4.45
+   ],
+   [
+    3.2,
+    4.45
+   ],
+   [
+    3.75,
+    5.101
+   ],
+   [
+    3.75,
+    7.948
+   ],
+   [
+    2.3,
+    7.95
+   ],
+   [
+    3.249,
+    8.849
+   ],
+   [
+    3.25,
+    9.15
+   ],
+   [
+    11.2,
+    9.15
+   ],
+   [
+    11.202,
+    8.4
+   ],
+   [
+    13.4,
+    8.4
+   ],
+   [
+    14.999,
+    6.251
+   ],
+   [
+    16.09,
+    6.25
+   ],
+   [
+    16.09,
+    6.22
+   ],
+   [
+    14.764,
+    6.22
+   ],
+   [
+    14.76,
+    6.217
+   ],
+   [
+    14.76,
+    -0.09
+   ],
+   [
+    3.05,
+    -0.09
+   ],
+   [
+    3.05,
+    1.6
+   ],
+   [
+    2.7,
+    2.0
+   ],
+   [
+    2.1,
+    2.0
+   ]
+  ],
+  "floorY": -3.2,
+  "centroid": [
+   8.705,
+   -3.2,
+   4.321
+  ],
+  "areaM2": 104.7,
+  "labelAreaM2": 63,
+  "confidence": "high",
+  "note": "Plan label; remainder of the pool hall (includes whirlpool and passage).",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_UG_sauna",
+  "level": "UG",
+  "slug": "sauna",
+  "displayName": "Sauna",
+  "polygon": [
+   [
+    0.44,
+    -0.09
+   ],
+   [
+    0.44,
+    2.0
+   ],
+   [
+    2.7,
+    2.0
+   ],
+   [
+    3.05,
+    1.6
+   ],
+   [
+    3.05,
+    -0.09
+   ]
+  ],
+  "floorY": -3.2,
+  "centroid": [
+   1.73,
+   -3.2,
+   0.943
+  ],
+  "areaM2": 5.4,
+  "labelAreaM2": null,
+  "confidence": "medium",
+  "note": "Plan shows 'Sauna Starline Luxury 255x215x220'.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_UG_dampfdusche",
+  "level": "UG",
+  "slug": "dampfdusche",
+  "displayName": "Dampfdusche",
+  "polygon": [
+   [
+    0.44,
+    4.45
+   ],
+   [
+    2.1,
+    4.45
+   ],
+   [
+    2.1,
+    2.0
+   ],
+   [
+    0.44,
+    2.0
+   ]
+  ],
+  "floorY": -3.2,
+  "centroid": [
+   1.27,
+   -3.2,
+   3.225
+  ],
+  "areaM2": 4.1,
+  "labelAreaM2": null,
+  "confidence": "medium",
+  "note": "Plan shows 'Dampfdusche DeltaColorado Twin 175x175x223'.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_UG_wc_treppe",
+  "level": "UG",
+  "slug": "wc_treppe",
+  "displayName": "WC / Treppe",
+  "polygon": [
+   [
+    0.44,
+    7.95
+   ],
+   [
+    3.75,
+    7.95
+   ],
+   [
+    3.75,
+    5.1
+   ],
+   [
+    3.2,
+    4.45
+   ],
+   [
+    0.44,
+    4.45
+   ]
+  ],
+  "floorY": -3.2,
+  "centroid": [
+   2.072,
+   -3.2,
+   6.224
+  ],
+  "areaM2": 11.4,
+  "labelAreaM2": null,
+  "confidence": "low",
+  "note": "Unlabelled WC room with stairs to EG; name derived.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_UG_weinkeller",
+  "level": "UG",
+  "slug": "weinkeller",
+  "displayName": "Weinkeller",
+  "polygon": [
+   [
+    0.182,
+    10.45
+   ],
+   [
+    3.25,
+    10.45
+   ],
+   [
+    3.25,
+    8.85
+   ],
+   [
+    2.3,
+    7.95
+   ],
+   [
+    0.44,
+    7.95
+   ],
+   [
+    0.44,
+    10.196
+   ]
+  ],
+  "floorY": -3.2,
+  "centroid": [
+   1.767,
+   -3.2,
+   9.267
+  ],
+  "areaM2": 6.6,
+  "labelAreaM2": 6,
+  "confidence": "high",
+  "note": "Plan label.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_UG_technik",
+  "level": "UG",
+  "slug": "technik",
+  "displayName": "Technik",
+  "polygon": [
+   [
+    -0.09,
+    14.5
+   ],
+   [
+    3.25,
+    14.5
+   ],
+   [
+    3.25,
+    10.45
+   ],
+   [
+    0.182,
+    10.45
+   ],
+   [
+    -0.09,
+    10.717
+   ]
+  ],
+  "floorY": -3.2,
+  "centroid": [
+   1.584,
+   -3.2,
+   12.48
+  ],
+  "areaM2": 13.5,
+  "labelAreaM2": 10.1,
+  "confidence": "high",
+  "note": "Plan label 'Technik 10.09 m2' (Elektroverteilung, WP).",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_UG_garage",
+  "level": "UG",
+  "slug": "garage",
+  "displayName": "Garage",
+  "polygon": [
+   [
+    -0.86,
+    20.45
+   ],
+   [
+    3.25,
+    20.45
+   ],
+   [
+    3.25,
+    14.5
+   ],
+   [
+    -0.09,
+    14.5
+   ],
+   [
+    -0.09,
+    17.138
+   ],
+   [
+    -0.86,
+    17.879
+   ]
+  ],
+  "floorY": -3.2,
+  "centroid": [
+   1.371,
+   -3.2,
+   17.628
+  ],
+  "areaM2": 22.1,
+  "labelAreaM2": 17,
+  "confidence": "high",
+  "note": "Plan label.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_UG_entree",
+  "level": "UG",
+  "slug": "entree",
+  "displayName": "Entrée",
+  "polygon": [
+   [
+    3.25,
+    20.45
+   ],
+   [
+    5.0,
+    20.45
+   ],
+   [
+    5.0,
+    9.15
+   ],
+   [
+    3.25,
+    9.15
+   ]
+  ],
+  "floorY": -3.2,
+  "centroid": [
+   4.125,
+   -3.2,
+   14.8
+  ],
+  "areaM2": 19.8,
+  "labelAreaM2": 23,
+  "confidence": "medium",
+  "note": "Plan label; passage between garages, hall part is approximate.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_UG_garage_bestehend",
+  "level": "UG",
+  "slug": "garage_bestehend",
+  "displayName": "Bestehende Garage",
+  "polygon": [
+   [
+    5.0,
+    20.45
+   ],
+   [
+    9.45,
+    20.45
+   ],
+   [
+    9.45,
+    9.15
+   ],
+   [
+    5.0,
+    9.15
+   ]
+  ],
+  "floorY": -3.2,
+  "centroid": [
+   7.225,
+   -3.2,
+   14.8
+  ],
+  "areaM2": 50.3,
+  "labelAreaM2": 48,
+  "confidence": "high",
+  "note": "Plan label.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_UG_hobbyraum_1",
+  "level": "UG",
+  "slug": "hobbyraum_1",
+  "displayName": "Hobbyraum 1",
+  "polygon": [
+   [
+    9.45,
+    15.1
+   ],
+   [
+    16.09,
+    15.1
+   ],
+   [
+    16.09,
+    10.3
+   ],
+   [
+    11.203,
+    10.3
+   ],
+   [
+    11.2,
+    10.296
+   ],
+   [
+    11.2,
+    9.15
+   ],
+   [
+    9.45,
+    9.15
+   ]
+  ],
+  "floorY": -3.2,
+  "centroid": [
+   12.625,
+   -3.2,
+   12.523
+  ],
+  "areaM2": 33.9,
+  "labelAreaM2": 32.5,
+  "confidence": "high",
+  "note": "Plan label.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_UG_hobbyraum_2",
+  "level": "UG",
+  "slug": "hobbyraum_2",
+  "displayName": "Hobbyraum 2",
+  "polygon": [
+   [
+    11.55,
+    20.45
+   ],
+   [
+    16.09,
+    20.45
+   ],
+   [
+    16.09,
+    15.1
+   ],
+   [
+    11.55,
+    15.1
+   ]
+  ],
+  "floorY": -3.2,
+  "centroid": [
+   13.82,
+   -3.2,
+   17.775
+  ],
+  "areaM2": 24.3,
+  "labelAreaM2": 23.5,
+  "confidence": "high",
+  "note": "Plan label.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_UG_velo_keller",
+  "level": "UG",
+  "slug": "velo_keller",
+  "displayName": "Velo/Keller",
+  "polygon": [
+   [
+    9.45,
+    20.45
+   ],
+   [
+    11.55,
+    20.45
+   ],
+   [
+    11.55,
+    15.1
+   ],
+   [
+    9.45,
+    15.1
+   ]
+  ],
+  "floorY": -3.2,
+  "centroid": [
+   10.5,
+   -3.2,
+   17.775
+  ],
+  "areaM2": 11.2,
+  "labelAreaM2": 9.9,
+  "confidence": "high",
+  "note": "Plan label.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_UG_lueftung_technik",
+  "level": "UG",
+  "slug": "lueftung_technik",
+  "displayName": "Lüftung / Technik",
+  "polygon": [
+   [
+    11.2,
+    10.3
+   ],
+   [
+    16.09,
+    10.3
+   ],
+   [
+    16.09,
+    6.25
+   ],
+   [
+    15.0,
+    6.25
+   ],
+   [
+    13.4,
+    8.4
+   ],
+   [
+    11.2,
+    8.4
+   ]
+  ],
+  "floorY": -3.2,
+  "centroid": [
+   14.084,
+   -3.2,
+   8.78
+  ],
+  "areaM2": 13.4,
+  "labelAreaM2": 12,
+  "confidence": "medium",
+  "note": "Plan label 'Lüftung / Technik 12 m2'.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_EG_geraete",
+  "level": "EG",
+  "slug": "geraete",
+  "displayName": "Geräte",
+  "polygon": [
+   [
+    0.32,
+    0.32
+   ],
+   [
+    0.32,
+    2.35
+   ],
+   [
+    2.25,
+    2.35
+   ],
+   [
+    2.85,
+    1.9
+   ],
+   [
+    2.85,
+    0.32
+   ]
+  ],
+  "floorY": 0.0,
+  "centroid": [
+   1.556,
+   0.0,
+   1.312
+  ],
+  "areaM2": 5.0,
+  "labelAreaM2": 4,
+  "confidence": "medium",
+  "note": "Plan label 'Geräte 4 m2'. Wall to Büro is marked for demolition (2022), so both may now be one room.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_EG_buero",
+  "level": "EG",
+  "slug": "buero",
+  "displayName": "Büro",
+  "polygon": [
+   [
+    0.32,
+    4.85
+   ],
+   [
+    3.6,
+    4.85
+   ],
+   [
+    4.3,
+    4.15
+   ],
+   [
+    4.85,
+    3.0
+   ],
+   [
+    4.85,
+    0.32
+   ],
+   [
+    2.85,
+    0.32
+   ],
+   [
+    2.848,
+    1.901
+   ],
+   [
+    2.249,
+    2.35
+   ],
+   [
+    0.32,
+    2.35
+   ]
+  ],
+  "floorY": 0.0,
+  "centroid": [
+   2.815,
+   0.0,
+   2.911
+  ],
+  "areaM2": 14.6,
+  "labelAreaM2": 15,
+  "confidence": "medium",
+  "note": "Plan label 'Büro 15 m2'; open towards the hall, boundary east of it is approximate.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_EG_garderobe",
+  "level": "EG",
+  "slug": "garderobe",
+  "displayName": "Garderobe",
+  "polygon": [
+   [
+    4.85,
+    0.32
+   ],
+   [
+    4.85,
+    3.0
+   ],
+   [
+    6.45,
+    3.0
+   ],
+   [
+    6.45,
+    0.32
+   ]
+  ],
+  "floorY": 0.0,
+  "centroid": [
+   5.65,
+   0.0,
+   1.66
+  ],
+  "areaM2": 4.3,
+  "labelAreaM2": 5,
+  "confidence": "high",
+  "note": "Plan label.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_EG_wc",
+  "level": "EG",
+  "slug": "wc",
+  "displayName": "WC",
+  "polygon": [
+   [
+    6.45,
+    0.32
+   ],
+   [
+    6.45,
+    2.6
+   ],
+   [
+    8.1,
+    2.6
+   ],
+   [
+    8.1,
+    0.32
+   ]
+  ],
+  "floorY": 0.0,
+  "centroid": [
+   7.275,
+   0.0,
+   1.46
+  ],
+  "areaM2": 3.8,
+  "labelAreaM2": 3,
+  "confidence": "high",
+  "note": "Plan label.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_EG_reduit",
+  "level": "EG",
+  "slug": "reduit",
+  "displayName": "Reduit",
+  "polygon": [
+   [
+    8.1,
+    3.2
+   ],
+   [
+    11.7,
+    0.32
+   ],
+   [
+    8.1,
+    0.32
+   ]
+  ],
+  "floorY": 0.0,
+  "centroid": [
+   9.3,
+   0.0,
+   1.28
+  ],
+  "areaM2": 5.2,
+  "labelAreaM2": 5,
+  "confidence": "medium",
+  "note": "Plan label 'Reduit 5 m2' (pantry behind the diagonal kitchen wall).",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_EG_kueche",
+  "level": "EG",
+  "slug": "kueche",
+  "displayName": "Küche",
+  "polygon": [
+   [
+    8.1,
+    5.37
+   ],
+   [
+    11.903,
+    5.37
+   ],
+   [
+    12.792,
+    6.268
+   ],
+   [
+    14.023,
+    6.268
+   ],
+   [
+    14.82,
+    5.458
+   ],
+   [
+    14.82,
+    4.239
+   ],
+   [
+    13.837,
+    3.247
+   ],
+   [
+    13.837,
+    0.32
+   ],
+   [
+    11.7,
+    0.32
+   ],
+   [
+    8.1,
+    3.2
+   ]
+  ],
+  "floorY": 0.0,
+  "centroid": [
+   11.649,
+   0.0,
+   3.444
+  ],
+  "areaM2": 27.3,
+  "labelAreaM2": 25,
+  "confidence": "high",
+  "note": "Plan label.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_EG_essen",
+  "level": "EG",
+  "slug": "essen",
+  "displayName": "Essen",
+  "polygon": [
+   [
+    3.6,
+    8.2
+   ],
+   [
+    5.209,
+    8.2
+   ],
+   [
+    5.21,
+    8.038
+   ],
+   [
+    7.868,
+    5.371
+   ],
+   [
+    8.1,
+    5.37
+   ],
+   [
+    8.1,
+    2.6
+   ],
+   [
+    6.45,
+    2.6
+   ],
+   [
+    6.45,
+    2.996
+   ],
+   [
+    6.447,
+    3.0
+   ],
+   [
+    4.85,
+    3.0
+   ],
+   [
+    4.3,
+    4.15
+   ],
+   [
+    3.6,
+    4.85
+   ]
+  ],
+  "floorY": 0.0,
+  "centroid": [
+   5.722,
+   0.0,
+   5.236
+  ],
+  "areaM2": 18.1,
+  "labelAreaM2": 14,
+  "confidence": "medium",
+  "note": "Open-plan zone, boundaries to Küche/Wohnen/Treppe are virtual lines. Includes the hall.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_EG_treppe",
+  "level": "EG",
+  "slug": "treppe",
+  "displayName": "Treppenhaus",
+  "polygon": [
+   [
+    0.32,
+    4.85
+   ],
+   [
+    0.32,
+    8.2
+   ],
+   [
+    3.6,
+    8.2
+   ],
+   [
+    3.6,
+    4.85
+   ]
+  ],
+  "floorY": 0.0,
+  "centroid": [
+   1.96,
+   0.0,
+   6.525
+  ],
+  "areaM2": 11.0,
+  "labelAreaM2": null,
+  "confidence": "low",
+  "note": "Not labelled in the plan (stair well, derived).",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_EG_wohnen",
+  "level": "EG",
+  "slug": "wohnen",
+  "displayName": "Wohnen",
+  "polygon": [
+   [
+    0.32,
+    13.795
+   ],
+   [
+    1.615,
+    13.795
+   ],
+   [
+    2.605,
+    14.794
+   ],
+   [
+    5.414,
+    14.794
+   ],
+   [
+    6.217,
+    13.991
+   ],
+   [
+    6.217,
+    11.286
+   ],
+   [
+    5.209,
+    10.295
+   ],
+   [
+    5.209,
+    8.2
+   ],
+   [
+    0.32,
+    8.2
+   ]
+  ],
+  "floorY": 0.0,
+  "centroid": [
+   3.16,
+   0.0,
+   11.471
+  ],
+  "areaM2": 34.2,
+  "labelAreaM2": 36,
+  "confidence": "high",
+  "note": "Plan label 'Wohnen 36 m2' (incl. Cheminée side).",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_EG_glasbox",
+  "level": "EG",
+  "slug": "glasbox",
+  "displayName": "Glas-Schieberanlage",
+  "polygon": [
+   [
+    8.002,
+    5.761
+   ],
+   [
+    5.6,
+    8.171
+   ],
+   [
+    7.65,
+    10.221
+   ],
+   [
+    10.052,
+    7.811
+   ]
+  ],
+  "floorY": 0.0,
+  "centroid": [
+   7.826,
+   0.0,
+   7.991
+  ],
+  "areaM2": 9.9,
+  "labelAreaM2": null,
+  "confidence": "low",
+  "note": "Glazed sliding enclosure under the OG balcony (plan: 'Neue Glas-Schieberanlage'); name derived.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_OG_eltern",
+  "level": "OG",
+  "slug": "eltern",
+  "displayName": "Eltern",
+  "polygon": [
+   [
+    0.32,
+    0.32
+   ],
+   [
+    0.32,
+    4.85
+   ],
+   [
+    5.4,
+    4.85
+   ],
+   [
+    6.5,
+    3.8
+   ],
+   [
+    6.15,
+    3.25
+   ],
+   [
+    5.603,
+    0.32
+   ]
+  ],
+  "floorY": 2.86,
+  "centroid": [
+   3.139,
+   2.86,
+   2.611
+  ],
+  "areaM2": 25.5,
+  "labelAreaM2": 24,
+  "confidence": "high",
+  "note": "Plan label (master bedroom).",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_OG_bad_wc",
+  "level": "OG",
+  "slug": "bad_wc",
+  "displayName": "Bad/WC",
+  "polygon": [
+   [
+    5.603,
+    0.32
+   ],
+   [
+    6.15,
+    3.25
+   ],
+   [
+    6.5,
+    3.8
+   ],
+   [
+    6.5,
+    4.2
+   ],
+   [
+    8.8,
+    4.2
+   ],
+   [
+    8.8,
+    0.32
+   ]
+  ],
+  "floorY": 2.86,
+  "centroid": [
+   7.389,
+   2.86,
+   2.154
+  ],
+  "areaM2": 10.8,
+  "labelAreaM2": 9,
+  "confidence": "high",
+  "note": "Plan label.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_OG_du_wc",
+  "level": "OG",
+  "slug": "du_wc",
+  "displayName": "DU/WC",
+  "polygon": [
+   [
+    8.8,
+    0.32
+   ],
+   [
+    8.8,
+    3.0
+   ],
+   [
+    10.4,
+    3.0
+   ],
+   [
+    11.204,
+    0.32
+   ]
+  ],
+  "floorY": 2.86,
+  "centroid": [
+   9.814,
+   2.86,
+   1.57
+  ],
+  "areaM2": 5.4,
+  "labelAreaM2": 5,
+  "confidence": "high",
+  "note": "Plan label.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_OG_zimmer_2",
+  "level": "OG",
+  "slug": "zimmer_2",
+  "displayName": "Zimmer 2",
+  "polygon": [
+   [
+    9.2,
+    5.37
+   ],
+   [
+    13.837,
+    5.37
+   ],
+   [
+    13.837,
+    0.32
+   ],
+   [
+    11.204,
+    0.32
+   ],
+   [
+    10.4,
+    2.999
+   ],
+   [
+    9.2,
+    3.0
+   ]
+  ],
+  "floorY": 2.86,
+  "centroid": [
+   11.855,
+   2.86,
+   3.136
+  ],
+  "areaM2": 19.1,
+  "labelAreaM2": 18,
+  "confidence": "high",
+  "note": "Plan label.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_OG_treppe",
+  "level": "OG",
+  "slug": "treppe",
+  "displayName": "Treppenhaus",
+  "polygon": [
+   [
+    0.32,
+    4.85
+   ],
+   [
+    0.32,
+    8.3
+   ],
+   [
+    2.9,
+    8.3
+   ],
+   [
+    2.9,
+    4.85
+   ]
+  ],
+  "floorY": 2.86,
+  "centroid": [
+   1.61,
+   2.86,
+   6.575
+  ],
+  "areaM2": 8.9,
+  "labelAreaM2": null,
+  "confidence": "low",
+  "note": "Not labelled (stair well, derived).",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_OG_flur",
+  "level": "OG",
+  "slug": "flur",
+  "displayName": "Flur",
+  "polygon": [
+   [
+    2.9,
+    8.3
+   ],
+   [
+    5.209,
+    8.3
+   ],
+   [
+    5.21,
+    8.038
+   ],
+   [
+    7.869,
+    5.371
+   ],
+   [
+    9.2,
+    5.37
+   ],
+   [
+    9.2,
+    3.0
+   ],
+   [
+    8.8,
+    3.0
+   ],
+   [
+    8.797,
+    4.2
+   ],
+   [
+    6.503,
+    4.2
+   ],
+   [
+    6.5,
+    4.196
+   ],
+   [
+    6.5,
+    3.8
+   ],
+   [
+    5.4,
+    4.85
+   ],
+   [
+    2.9,
+    4.85
+   ]
+  ],
+  "floorY": 2.86,
+  "centroid": [
+   5.519,
+   2.86,
+   5.942
+  ],
+  "areaM2": 16.4,
+  "labelAreaM2": 15,
+  "confidence": "high",
+  "note": "Plan label; remainder of the landing.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_OG_waschen",
+  "level": "OG",
+  "slug": "waschen",
+  "displayName": "Waschen",
+  "polygon": [
+   [
+    0.32,
+    9.85
+   ],
+   [
+    3.3,
+    9.85
+   ],
+   [
+    3.3,
+    8.3
+   ],
+   [
+    0.32,
+    8.3
+   ]
+  ],
+  "floorY": 2.86,
+  "centroid": [
+   1.81,
+   2.86,
+   9.075
+  ],
+  "areaM2": 4.6,
+  "labelAreaM2": 4,
+  "confidence": "high",
+  "note": "Plan label.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_OG_zimmer_1",
+  "level": "OG",
+  "slug": "zimmer_1",
+  "displayName": "Zimmer 1",
+  "polygon": [
+   [
+    0.32,
+    13.795
+   ],
+   [
+    5.209,
+    13.795
+   ],
+   [
+    5.209,
+    8.3
+   ],
+   [
+    3.3,
+    8.3
+   ],
+   [
+    3.297,
+    9.85
+   ],
+   [
+    0.32,
+    9.85
+   ]
+  ],
+  "floorY": 2.86,
+  "centroid": [
+   2.963,
+   2.86,
+   11.457
+  ],
+  "areaM2": 22.2,
+  "labelAreaM2": 24,
+  "confidence": "high",
+  "note": "Plan label.",
+  "loxoneRoomName": null
+ },
+ {
+  "id": "Room_OG_balkon",
+  "level": "OG",
+  "slug": "balkon",
+  "displayName": "Balkon",
+  "polygon": [
+   [
+    8.002,
+    5.832
+   ],
+   [
+    5.67,
+    8.171
+   ],
+   [
+    7.65,
+    10.15
+   ],
+   [
+    9.982,
+    7.811
+   ]
+  ],
+  "floorY": 2.86,
+  "centroid": [
+   7.826,
+   2.86,
+   7.991
+  ],
+  "areaM2": 9.2,
+  "labelAreaM2": 9,
+  "confidence": "medium",
+  "note": "Plan label 'Balkon 9 m2' (outdoor).",
+  "loxoneRoomName": null
+ }
+]

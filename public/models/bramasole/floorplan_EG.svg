@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1.00 -1.00 17.14 17.11" data-level="EG" data-units="m" data-floor-y="0.0">
+<title>Villa Bramasole EG - floor plan (model metres, y axis = -plan Y)</title>
+<style>.room{stroke:#8a8a8a;stroke-width:.03;stroke-linejoin:round}.room:hover{filter:brightness(.92)}.label{font:.42px sans-serif;text-anchor:middle;fill:#333;pointer-events:none}.wall{fill:#3a3a3a}.pwall{stroke:#3a3a3a;stroke-width:.14;fill:none;stroke-linecap:square}</style>
+<g id="rooms">
+<path id="Room_EG_geraete" class="room" data-slug="geraete" data-name="Geräte" data-area="5.0" fill="#cfe3f0" d="M0.320,0.320 L0.320,2.350 L2.250,2.350 L2.850,1.900 L2.850,0.320 Z"><title>Geräte (5.0 m²)</title></path>
+<path id="Room_EG_buero" class="room" data-slug="buero" data-name="Büro" data-area="14.6" fill="#f0e4cf" d="M0.320,4.850 L3.600,4.850 L4.300,4.150 L4.850,3.000 L4.850,0.320 L2.850,0.320 L2.848,1.901 L2.249,2.350 L0.320,2.350 Z"><title>Büro (14.6 m²)</title></path>
+<path id="Room_EG_garderobe" class="room" data-slug="garderobe" data-name="Garderobe" data-area="4.3" fill="#d9efd2" d="M4.850,0.320 L4.850,3.000 L6.450,3.000 L6.450,0.320 Z"><title>Garderobe (4.3 m²)</title></path>
+<path id="Room_EG_wc" class="room" data-slug="wc" data-name="WC" data-area="3.8" fill="#efd2de" d="M6.450,0.320 L6.450,2.600 L8.100,2.600 L8.100,0.320 Z"><title>WC (3.8 m²)</title></path>
+<path id="Room_EG_reduit" class="room" data-slug="reduit" data-name="Reduit" data-area="5.2" fill="#e0d8f2" d="M8.100,3.200 L11.700,0.320 L8.100,0.320 Z"><title>Reduit (5.2 m²)</title></path>
+<path id="Room_EG_kueche" class="room" data-slug="kueche" data-name="Küche" data-area="27.3" fill="#f2efc9" d="M8.100,5.370 L11.903,5.370 L12.792,6.268 L14.023,6.268 L14.820,5.458 L14.820,4.239 L13.837,3.247 L13.837,0.320 L11.700,0.320 L8.100,3.200 Z"><title>Küche (27.3 m²)</title></path>
+<path id="Room_EG_essen" class="room" data-slug="essen" data-name="Essen" data-area="18.1" fill="#cfeee9" d="M3.600,8.200 L5.209,8.200 L5.210,8.038 L7.868,5.371 L8.100,5.370 L8.100,2.600 L6.450,2.600 L6.450,2.996 L6.447,3.000 L4.850,3.000 L4.300,4.150 L3.600,4.850 Z"><title>Essen (18.1 m²)</title></path>
+<path id="Room_EG_treppe" class="room" data-slug="treppe" data-name="Treppenhaus" data-area="11.0" fill="#f4d9c6" d="M0.320,4.850 L0.320,8.200 L3.600,8.200 L3.600,4.850 Z"><title>Treppenhaus (11.0 m²)</title></path>
+<path id="Room_EG_wohnen" class="room" data-slug="wohnen" data-name="Wohnen" data-area="34.2" fill="#cfe3f0" d="M0.320,13.795 L1.615,13.795 L2.605,14.794 L5.414,14.794 L6.217,13.991 L6.217,11.286 L5.209,10.295 L5.209,8.200 L0.320,8.200 Z"><title>Wohnen (34.2 m²)</title></path>
+<path id="Room_EG_glasbox" class="room" data-slug="glasbox" data-name="Glas-Schieberanlage" data-area="9.9" fill="#f0e4cf" d="M8.002,5.761 L5.600,8.171 L7.650,10.221 L10.052,7.811 Z"><title>Glas-Schieberanlage (9.9 m²)</title></path>
+</g><g id="partition-walls">
+<path class="pwall" d="M0.270,4.850 L3.600,4.850"/>
+<path class="pwall" d="M3.600,4.850 L4.300,4.150"/>
+<path class="pwall" d="M4.850,3.000 L4.850,0.270"/>
+<path class="pwall" d="M6.450,3.000 L6.450,0.270"/>
+<path class="pwall" d="M6.450,2.600 L8.100,2.600"/>
+<path class="pwall" d="M8.100,0.270 L8.100,3.200"/>
+<path class="pwall" d="M8.100,3.200 L11.700,0.320 L11.748,0.270"/>
+</g>
+<path id="outer-walls" class="wall" fill-rule="evenodd" d="M0.000,-0.000 L14.157,-0.000 L14.157,3.116 L15.140,4.107 L15.140,5.589 L14.157,6.588 L12.659,6.588 L11.770,5.690 L8.002,5.690 L5.529,8.171 L5.529,10.161 L6.537,11.152 L6.537,14.124 L5.546,15.114 L2.472,15.114 L1.482,14.115 L0.000,14.115 Z M0.320,0.320 L13.837,0.320 L13.837,3.248 L14.820,4.239 L14.820,5.458 L14.023,6.268 L12.792,6.268 L11.903,5.370 L7.869,5.370 L5.209,8.039 L5.209,10.295 L6.217,11.286 L6.217,13.991 L5.414,14.794 L2.605,14.794 L1.615,13.795 L0.320,13.795 Z"/>
+<path id="inner-walls-outline" fill="none" stroke="#111" stroke-width=".03" d="M0.320,0.320 L13.837,0.320 L13.837,3.248 L14.820,4.239 L14.820,5.458 L14.023,6.268 L12.792,6.268 L11.903,5.370 L7.869,5.370 L5.209,8.039 L5.209,10.295 L6.217,11.286 L6.217,13.991 L5.414,14.794 L2.605,14.794 L1.615,13.795 L0.320,13.795 Z"/>
+<g id="labels">
+<text class="label" x="1.56" y="1.31">Geräte</text>
+<text class="label" x="2.82" y="2.91">Büro</text>
+<text class="label" x="5.65" y="1.66">Garderobe</text>
+<text class="label" x="7.28" y="1.46">WC</text>
+<text class="label" x="9.30" y="1.28">Reduit</text>
+<text class="label" x="11.65" y="3.44">Küche</text>
+<text class="label" x="5.72" y="5.24">Essen</text>
+<text class="label" x="1.96" y="6.52">Treppenhaus</text>
+<text class="label" x="3.16" y="11.47">Wohnen</text>
+<text class="label" x="7.83" y="7.99">Glas-Schieberanlage</text>
+</g></svg>

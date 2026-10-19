@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1.00 -1.00 16.16 16.12" data-level="OG" data-units="m" data-floor-y="2.86">
+<title>Villa Bramasole OG - floor plan (model metres, y axis = -plan Y)</title>
+<style>.room{stroke:#8a8a8a;stroke-width:.03;stroke-linejoin:round}.room:hover{filter:brightness(.92)}.label{font:.42px sans-serif;text-anchor:middle;fill:#333;pointer-events:none}.wall{fill:#3a3a3a}.pwall{stroke:#3a3a3a;stroke-width:.14;fill:none;stroke-linecap:square}</style>
+<g id="rooms">
+<path id="Room_OG_eltern" class="room" data-slug="eltern" data-name="Eltern" data-area="25.5" fill="#cfe3f0" d="M0.320,0.320 L0.320,4.850 L5.400,4.850 L6.500,3.800 L6.150,3.250 L5.603,0.320 Z"><title>Eltern (25.5 m²)</title></path>
+<path id="Room_OG_bad_wc" class="room" data-slug="bad_wc" data-name="Bad/WC" data-area="10.8" fill="#f0e4cf" d="M5.603,0.320 L6.150,3.250 L6.500,3.800 L6.500,4.200 L8.800,4.200 L8.800,0.320 Z"><title>Bad/WC (10.8 m²)</title></path>
+<path id="Room_OG_du_wc" class="room" data-slug="du_wc" data-name="DU/WC" data-area="5.4" fill="#d9efd2" d="M8.800,0.320 L8.800,3.000 L10.400,3.000 L11.204,0.320 Z"><title>DU/WC (5.4 m²)</title></path>
+<path id="Room_OG_zimmer_2" class="room" data-slug="zimmer_2" data-name="Zimmer 2" data-area="19.1" fill="#efd2de" d="M9.200,5.370 L13.837,5.370 L13.837,0.320 L11.204,0.320 L10.400,2.999 L9.200,3.000 Z"><title>Zimmer 2 (19.1 m²)</title></path>
+<path id="Room_OG_treppe" class="room" data-slug="treppe" data-name="Treppenhaus" data-area="8.9" fill="#e0d8f2" d="M0.320,4.850 L0.320,8.300 L2.900,8.300 L2.900,4.850 Z"><title>Treppenhaus (8.9 m²)</title></path>
+<path id="Room_OG_flur" class="room" data-slug="flur" data-name="Flur" data-area="16.4" fill="#f2efc9" d="M2.900,8.300 L5.209,8.300 L5.210,8.038 L7.869,5.371 L9.200,5.370 L9.200,3.000 L8.800,3.000 L8.797,4.200 L6.503,4.200 L6.500,4.196 L6.500,3.800 L5.400,4.850 L2.900,4.850 Z"><title>Flur (16.4 m²)</title></path>
+<path id="Room_OG_waschen" class="room" data-slug="waschen" data-name="Waschen" data-area="4.6" fill="#cfeee9" d="M0.320,9.850 L3.300,9.850 L3.300,8.300 L0.320,8.300 Z"><title>Waschen (4.6 m²)</title></path>
+<path id="Room_OG_zimmer_1" class="room" data-slug="zimmer_1" data-name="Zimmer 1" data-area="22.2" fill="#f4d9c6" d="M0.320,13.795 L5.209,13.795 L5.209,8.300 L3.300,8.300 L3.297,9.850 L0.320,9.850 Z"><title>Zimmer 1 (22.2 m²)</title></path>
+<path id="Room_OG_balkon" class="room" data-slug="balkon" data-name="Balkon" data-area="9.2" fill="#cfe3f0" d="M8.002,5.832 L5.670,8.171 L7.650,10.150 L9.982,7.811 Z"><title>Balkon (9.2 m²)</title></path>
+</g><g id="partition-walls">
+<path class="pwall" d="M5.594,0.270 L6.150,3.250"/>
+<path class="pwall" d="M6.500,3.800 L5.400,4.850"/>
+<path class="pwall" d="M5.400,4.850 L3.600,4.850"/>
+<path class="pwall" d="M2.800,4.850 L0.270,4.850"/>
+<path class="pwall" d="M0.270,8.300 L5.259,8.300"/>
+<path class="pwall" d="M3.300,8.300 L3.300,9.850"/>
+<path class="pwall" d="M0.270,9.850 L3.300,9.850"/>
+<path class="pwall" d="M6.500,3.800 L6.500,4.200"/>
+<path class="pwall" d="M6.500,4.200 L8.800,4.200"/>
+<path class="pwall" d="M8.800,4.200 L8.800,0.270"/>
+<path class="pwall" d="M11.219,0.270 L10.400,3.000"/>
+<path class="pwall" d="M8.800,3.000 L10.400,3.000"/>
+<path class="pwall" d="M9.200,3.000 L9.200,5.420"/>
+</g>
+<path id="outer-walls" class="wall" fill-rule="evenodd" d="M0.000,-0.000 L14.157,-0.000 L14.157,5.690 L8.002,5.690 L5.529,8.171 L5.529,14.115 L0.000,14.115 Z M0.320,0.320 L13.837,0.320 L13.837,5.370 L7.869,5.370 L5.209,8.039 L5.209,13.795 L0.320,13.795 Z"/>
+<path id="inner-walls-outline" fill="none" stroke="#111" stroke-width=".03" d="M0.320,0.320 L13.837,0.320 L13.837,5.370 L7.869,5.370 L5.209,8.039 L5.209,13.795 L0.320,13.795 Z"/>
+<g id="labels">
+<text class="label" x="3.14" y="2.61">Eltern</text>
+<text class="label" x="7.39" y="2.15">Bad/WC</text>
+<text class="label" x="9.81" y="1.57">DU/WC</text>
+<text class="label" x="11.86" y="3.14">Zimmer 2</text>
+<text class="label" x="1.61" y="6.58">Treppenhaus</text>
+<text class="label" x="5.52" y="5.94">Flur</text>
+<text class="label" x="1.81" y="9.08">Waschen</text>
+<text class="label" x="2.96" y="11.46">Zimmer 1</text>
+<text class="label" x="7.83" y="7.99">Balkon</text>
+</g></svg>

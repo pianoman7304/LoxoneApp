@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2.21 -1.44 19.65 23.24" data-level="UG" data-units="m" data-floor-y="-3.2">
+<title>Villa Bramasole UG - floor plan (model metres, y axis = -plan Y)</title>
+<style>.room{stroke:#8a8a8a;stroke-width:.03;stroke-linejoin:round}.room:hover{filter:brightness(.92)}.label{font:.42px sans-serif;text-anchor:middle;fill:#333;pointer-events:none}.wall{fill:#3a3a3a}.pwall{stroke:#3a3a3a;stroke-width:.14;fill:none;stroke-linecap:square}</style>
+<g id="rooms">
+<path id="Room_UG_hallenbad" class="room" data-slug="hallenbad" data-name="Hallenbad" data-area="104.7" fill="#cfe3f0" d="M2.100,4.450 L3.200,4.450 L3.750,5.101 L3.750,7.948 L2.300,7.950 L3.249,8.849 L3.250,9.150 L11.200,9.150 L11.202,8.400 L13.400,8.400 L14.999,6.251 L16.090,6.250 L16.090,6.220 L14.764,6.220 L14.760,6.217 L14.760,-0.090 L3.050,-0.090 L3.050,1.600 L2.700,2.000 L2.100,2.000 Z"><title>Hallenbad (104.7 m²)</title></path>
+<path id="Room_UG_sauna" class="room" data-slug="sauna" data-name="Sauna" data-area="5.4" fill="#f0e4cf" d="M0.440,-0.090 L0.440,2.000 L2.700,2.000 L3.050,1.600 L3.050,-0.090 Z"><title>Sauna (5.4 m²)</title></path>
+<path id="Room_UG_dampfdusche" class="room" data-slug="dampfdusche" data-name="Dampfdusche" data-area="4.1" fill="#d9efd2" d="M0.440,4.450 L2.100,4.450 L2.100,2.000 L0.440,2.000 Z"><title>Dampfdusche (4.1 m²)</title></path>
+<path id="Room_UG_wc_treppe" class="room" data-slug="wc_treppe" data-name="WC / Treppe" data-area="11.4" fill="#efd2de" d="M0.440,7.950 L3.750,7.950 L3.750,5.100 L3.200,4.450 L0.440,4.450 Z"><title>WC / Treppe (11.4 m²)</title></path>
+<path id="Room_UG_weinkeller" class="room" data-slug="weinkeller" data-name="Weinkeller" data-area="6.6" fill="#e0d8f2" d="M0.182,10.450 L3.250,10.450 L3.250,8.850 L2.300,7.950 L0.440,7.950 L0.440,10.196 Z"><title>Weinkeller (6.6 m²)</title></path>
+<path id="Room_UG_technik" class="room" data-slug="technik" data-name="Technik" data-area="13.5" fill="#f2efc9" d="M-0.090,14.500 L3.250,14.500 L3.250,10.450 L0.182,10.450 L-0.090,10.717 Z"><title>Technik (13.5 m²)</title></path>
+<path id="Room_UG_garage" class="room" data-slug="garage" data-name="Garage" data-area="22.1" fill="#cfeee9" d="M-0.860,20.450 L3.250,20.450 L3.250,14.500 L-0.090,14.500 L-0.090,17.138 L-0.860,17.879 Z"><title>Garage (22.1 m²)</title></path>
+<path id="Room_UG_entree" class="room" data-slug="entree" data-name="Entrée" data-area="19.8" fill="#f4d9c6" d="M3.250,20.450 L5.000,20.450 L5.000,9.150 L3.250,9.150 Z"><title>Entrée (19.8 m²)</title></path>
+<path id="Room_UG_garage_bestehend" class="room" data-slug="garage_bestehend" data-name="Bestehende Garage" data-area="50.3" fill="#cfe3f0" d="M5.000,20.450 L9.450,20.450 L9.450,9.150 L5.000,9.150 Z"><title>Bestehende Garage (50.3 m²)</title></path>
+<path id="Room_UG_hobbyraum_1" class="room" data-slug="hobbyraum_1" data-name="Hobbyraum 1" data-area="33.9" fill="#f0e4cf" d="M9.450,15.100 L16.090,15.100 L16.090,10.300 L11.203,10.300 L11.200,10.296 L11.200,9.150 L9.450,9.150 Z"><title>Hobbyraum 1 (33.9 m²)</title></path>
+<path id="Room_UG_hobbyraum_2" class="room" data-slug="hobbyraum_2" data-name="Hobbyraum 2" data-area="24.3" fill="#d9efd2" d="M11.550,20.450 L16.090,20.450 L16.090,15.100 L11.550,15.100 Z"><title>Hobbyraum 2 (24.3 m²)</title></path>
+<path id="Room_UG_velo_keller" class="room" data-slug="velo_keller" data-name="Velo/Keller" data-area="11.2" fill="#efd2de" d="M9.450,20.450 L11.550,20.450 L11.550,15.100 L9.450,15.100 Z"><title>Velo/Keller (11.2 m²)</title></path>
+<path id="Room_UG_lueftung_technik" class="room" data-slug="lueftung_technik" data-name="Lüftung / Technik" data-area="13.4" fill="#e0d8f2" d="M11.200,10.300 L16.090,10.300 L16.090,6.250 L15.000,6.250 L13.400,8.400 L11.200,8.400 Z"><title>Lüftung / Technik (13.4 m²)</title></path>
+</g><g id="partition-walls">
+<path class="pwall" d="M0.390,2.000 L2.700,2.000 L3.050,1.600 L3.050,-0.140"/>
+<path class="pwall" d="M2.100,2.000 L2.100,4.450"/>
+<path class="pwall" d="M0.390,4.450 L3.200,4.450 L3.750,5.100"/>
+<path class="pwall" d="M0.390,7.950 L2.300,7.950"/>
+<path class="pwall" d="M2.300,7.950 L3.250,8.850"/>
+<path class="pwall" d="M3.250,8.850 L3.250,20.500"/>
+<path class="pwall" d="M0.111,10.450 L3.250,10.450"/>
+<path class="pwall" d="M-0.140,14.500 L3.250,14.500"/>
+<path class="pwall" d="M5.000,9.150 L11.200,9.150"/>
+<path class="pwall" d="M5.000,9.150 L5.000,20.500"/>
+<path class="pwall" d="M9.450,9.150 L9.450,20.500"/>
+<path class="pwall" d="M11.200,8.400 L13.400,8.400 L15.000,6.250 L16.140,6.250"/>
+<path class="pwall" d="M11.200,8.400 L11.200,10.300"/>
+<path class="pwall" d="M11.200,10.300 L16.140,10.300"/>
+<path class="pwall" d="M9.450,15.100 L16.140,15.100"/>
+<path class="pwall" d="M11.550,15.100 L11.550,20.500"/>
+</g>
+<path id="outer-walls" class="wall" fill-rule="evenodd" d="M0.090,-0.440 L15.110,-0.440 L15.110,5.870 L16.440,5.870 L16.440,20.800 L-1.210,20.800 L-1.210,17.730 L-0.440,16.990 L-0.440,10.570 L0.090,10.050 Z M0.440,-0.090 L14.760,-0.090 L14.760,6.220 L16.090,6.220 L16.090,20.450 L-0.860,20.450 L-0.860,17.879 L-0.090,17.139 L-0.090,10.717 L0.440,10.197 Z"/>
+<path id="inner-walls-outline" fill="none" stroke="#111" stroke-width=".03" d="M0.440,-0.090 L14.760,-0.090 L14.760,6.220 L16.090,6.220 L16.090,20.450 L-0.860,20.450 L-0.860,17.879 L-0.090,17.139 L-0.090,10.717 L0.440,10.197 Z"/>
+<g id="labels">
+<text class="label" x="8.71" y="4.32">Hallenbad</text>
+<text class="label" x="1.73" y="0.94">Sauna</text>
+<text class="label" x="1.27" y="3.22">Dampfdusche</text>
+<text class="label" x="2.07" y="6.22">WC / Treppe</text>
+<text class="label" x="1.77" y="9.27">Weinkeller</text>
+<text class="label" x="1.58" y="12.48">Technik</text>
+<text class="label" x="1.37" y="17.63">Garage</text>
+<text class="label" x="4.12" y="14.80">Entrée</text>
+<text class="label" x="7.22" y="14.80">Bestehende Garage</text>
+<text class="label" x="12.62" y="12.52">Hobbyraum 1</text>
+<text class="label" x="13.82" y="17.77">Hobbyraum 2</text>
+<text class="label" x="10.50" y="17.77">Velo/Keller</text>
+<text class="label" x="14.08" y="8.78">Lüftung / Technik</text>
+</g></svg>
