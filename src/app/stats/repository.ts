@@ -1,5 +1,5 @@
 import {
-  type Bucket, type Sample, type Series, FIVE_MIN, HOUR, bucketsToSeries, downsample, extendToNow, mergeSeries, rollup, rollupBuckets, samplesToSeries, withGaps,
+  type Bucket, type Sample, type Series, FIVE_MIN, HOUR, bucketsToSeries, downsample, extendToNow, mergeSeries, rollup, rollupBuckets, rollupTimeWeighted, rollupWith, samplesToSeries, withGaps,
 } from '../../lib/loxone/rollup';
 import { type MiniserverStatisticsClient, type Resolution, type SeriesDescriptor, gapThresholdSec, monthKeyIsPast, monthsBetween, toSamples } from '../../lib/loxone/statistics';
 import { DEFAULT_MINISERVER_TZ, addLocalDays, startOfLocalDay, startOfLocalMonth } from '../../lib/loxone/tz';
@@ -18,8 +18,42 @@ const DAY = 86400;
 const RAW_KEEP_SEC = 72 * 3600;
 const FIVE_MIN_KEEP_SEC = 365 * DAY;
 
+async function defaultStorageUsage(): Promise<number | undefined> {
+  try { return (await navigator.storage?.estimate?.())?.usage; } catch { return undefined; }
+}
+
 export type Source = 'miniserver' | 'local' | 'both' | 'none';
-export interface SeriesResult { series: Series; source: Source; localSince?: number; error?: string }
+export interface SeriesResult {
+  series: Series;
+  source: Source;
+  localSince?: number;
+  error?: string;
+  /** the requested window (Unix s): the chart's x axis is exactly this, whatever the data covers (P0-1) */
+  from: number;
+  to: number;
+  /** recorded samples inside the window (Miniserver + this device), without the live "now" point */
+  sampleCount: number;
+}
+
+/** Above this the local cache is thinned: 5-minute buckets older than 90 days are folded into hourly ones (P0-5d). */
+export const STORAGE_BUDGET_BYTES = 50 * 1024 * 1024;
+const FIVE_MIN_KEEP_THIN_SEC = 90 * DAY;
+
+const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+/** UTC hour key `YYYYMMDDHH` of a Unix time */
+export function hourKeyOf(t: number): string {
+  const d = new Date(t * 1000);
+  return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}${pad(d.getUTCHours())}`;
+}
+/** start (Unix s) of an hour key; legacy per-day keys (a day number) are recognised by their length */
+export function rawKeyStart(tail: string): { start: number; end: number } {
+  if (tail.length === 10) {
+    const start = Date.UTC(+tail.slice(0, 4), +tail.slice(4, 6) - 1, +tail.slice(6, 8), +tail.slice(8, 10)) / 1000;
+    return { start, end: start + HOUR };
+  }
+  const day = Number(tail);
+  return { start: day * DAY, end: (day + 1) * DAY };
+}
 
 /**
  * Merges Miniserver statistics with the local cache.
@@ -36,6 +70,8 @@ export class StatsRepository {
     client: MiniserverStatisticsClient | null,
     private readonly now: () => number = () => Date.now() / 1000,
     tz: string = DEFAULT_MINISERVER_TZ,
+    /** bytes used by this origin's storage (`navigator.storage.estimate`), injectable for tests */
+    private readonly storageUsage: () => Promise<number | undefined> = defaultStorageUsage,
   ) { this.clientRef = client; this.tz = tz; }
 
   setClient(c: MiniserverStatisticsClient | null): void { this.clientRef = c; }
@@ -43,53 +79,109 @@ export class StatsRepository {
 
   // ------------------------------------------------------------- local samples
 
-  /** Append samples (any order); stored raw per UTC day. */
+  /**
+   * Append samples (any order). Raw samples live in per-UTC-hour keys `raw|series|YYYYMMDDHH` (at most ~70 entries each),
+   * so a flush rewrites a few hundred bytes instead of a whole day (P0-5a, R2-03).
+   */
   async addRaw(seriesKey: string, samples: Sample[]): Promise<void> {
-    const byDay = new Map<number, Sample[]>();
-    for (const s of samples) { const d = Math.floor(s.t / DAY); (byDay.get(d) ?? byDay.set(d, []).get(d)!).push(s); }
-    for (const [d, list] of byDay) {
-      const k = `raw|${seriesKey}|${d}`;
+    const byHour = new Map<string, Sample[]>();
+    for (const s of samples) { const h = hourKeyOf(s.t); (byHour.get(h) ?? byHour.set(h, []).get(h)!).push(s); }
+    for (const [h, list] of byHour) {
+      const k = `raw|${seriesKey}|${h}`;
       const cur = (await this.kv.get<Sample[]>(k)) ?? [];
       await this.kv.set(k, [...cur, ...list].sort((a, b) => a.t - b.t));
     }
   }
 
-  /** Raw -> 5 min (older than 72 h), 5 min -> hourly (older than a year). */
-  async compact(seriesKey: string): Promise<void> {
+  /** every series key that has local data */
+  async seriesKeys(): Promise<string[]> {
+    const out = new Set<string>();
+    for (const prefix of ['raw|', 'r5|', 'r1h|', 'since|']) {
+      for (const k of await this.kv.keys(prefix)) {
+        const parts = k.split('|');
+        if (prefix === 'since|') out.add(parts.slice(1).join('|'));
+        else out.add(parts.slice(1, -1).join('|'));
+      }
+    }
+    return [...out].sort();
+  }
+
+  /**
+   * Raw -> 5 min (older than 72 h), 5 min -> hourly (older than `fiveMinKeepSec`, default a year). Handles hour keys
+   * and the per-day keys of older builds. Deterministic: it runs on start and every hour (P0-5b).
+   */
+  async compact(seriesKey: string, fiveMinKeepSec = FIVE_MIN_KEEP_SEC): Promise<void> {
     const now = this.now();
+    const byDay = new Map<number, Sample[]>();
+    const consumed: string[] = [];
     for (const k of await this.kv.keys(`raw|${seriesKey}|`)) {
-      const day = Number(k.split('|').pop());
-      if ((day + 1) * DAY > now - RAW_KEEP_SEC) continue;
+      const { end } = rawKeyStart(k.split('|').pop()!);
+      if (end > now - RAW_KEEP_SEC) continue;
       const samples = (await this.kv.get<Sample[]>(k)) ?? [];
+      for (const s of samples) { const d = Math.floor(s.t / DAY); (byDay.get(d) ?? byDay.set(d, []).get(d)!).push(s); }
+      consumed.push(k);
+    }
+    for (const [day, samples] of byDay) {
       const rk = `r5|${seriesKey}|${day}`;
       const existing = (await this.kv.get<Bucket[]>(rk)) ?? [];
       await this.kv.set(rk, rollupBuckets([...existing, ...rollup(samples, FIVE_MIN)], FIVE_MIN));
-      await this.kv.del(k);
     }
+    for (const k of consumed) await this.kv.del(k);
+    const folded = new Map<number, Bucket[]>();
+    const old: string[] = [];
     for (const k of await this.kv.keys(`r5|${seriesKey}|`)) {
       const day = Number(k.split('|').pop());
-      if ((day + 1) * DAY > now - FIVE_MIN_KEEP_SEC) continue;
+      if ((day + 1) * DAY > now - fiveMinKeepSec) continue;
+      const m = Math.floor(day / 31);
       const b = (await this.kv.get<Bucket[]>(k)) ?? [];
-      const hk = `r1h|${seriesKey}|${Math.floor(day / 31)}`;
-      const existing = (await this.kv.get<Bucket[]>(hk)) ?? [];
-      await this.kv.set(hk, rollupBuckets([...existing, ...rollupBuckets(b, HOUR)], HOUR));
-      await this.kv.del(k);
+      (folded.get(m) ?? folded.set(m, []).get(m)!).push(...rollupBuckets(b, HOUR));
+      old.push(k);
     }
+    for (const [m, b] of folded) {
+      const hk = `r1h|${seriesKey}|${m}`;
+      const existing = (await this.kv.get<Bucket[]>(hk)) ?? [];
+      await this.kv.set(hk, rollupBuckets([...existing, ...b], HOUR));
+    }
+    for (const k of old) await this.kv.del(k);
+  }
+
+  /** Remove local data of series that no longer exist (deleted controls), P0-5c. Returns the removed series keys. */
+  async prune(active: ReadonlySet<string>): Promise<string[]> {
+    const gone = (await this.seriesKeys()).filter((k) => !active.has(k));
+    for (const key of gone) {
+      for (const prefix of ['raw|', 'r5|', 'r1h|']) for (const k of await this.kv.keys(`${prefix}${key}|`)) await this.kv.del(k);
+      await this.kv.del(`since|${key}`);
+    }
+    return gone;
+  }
+
+  /** Compaction of every series + the storage guard (P0-5b, d): above the budget older 5-minute buckets are thinned to hourly. */
+  async maintain(active?: ReadonlySet<string>): Promise<{ pruned: string[]; thinned: boolean; usage?: number }> {
+    const pruned = active ? await this.prune(active) : [];
+    const usage = await this.storageUsage();
+    const thinned = usage !== undefined && usage > STORAGE_BUDGET_BYTES;
+    for (const key of await this.seriesKeys()) await this.compact(key, thinned ? FIVE_MIN_KEEP_THIN_SEC : FIVE_MIN_KEEP_SEC);
+    return { pruned, thinned, usage };
   }
 
   /** Local series between from..to assembled from raw, 5 min and hourly tiers. */
   async getLocal(seriesKey: string, from: number, to: number): Promise<{ series: Series; since?: number }> {
     const pts: { t: number; v: number; min: number; max: number }[] = [];
-    const d0 = Math.floor(from / DAY), d1 = Math.floor(to / DAY);
-    for (let d = d0; d <= d1; d++) {
-      const raw = await this.kv.get<Sample[]>(`raw|${seriesKey}|${d}`);
-      if (raw) for (const s of raw) if (s.t >= from && s.t <= to) pts.push({ t: s.t, v: s.v, min: s.v, max: s.v });
-      const b5 = await this.kv.get<Bucket[]>(`r5|${seriesKey}|${d}`);
-      if (b5) for (const b of b5) if (b.t >= from && b.t <= to) pts.push({ t: b.t, v: b.avg, min: b.min, max: b.max });
+    for (const k of await this.kv.keys(`raw|${seriesKey}|`)) {
+      const { start, end } = rawKeyStart(k.split('|').pop()!);
+      if (end <= from || start > to) continue;
+      for (const s of (await this.kv.get<Sample[]>(k)) ?? []) if (s.t >= from && s.t <= to) pts.push({ t: s.t, v: s.v, min: s.v, max: s.v });
     }
-    for (let m = Math.floor(d0 / 31); m <= Math.floor(d1 / 31); m++) {
-      const bh = await this.kv.get<Bucket[]>(`r1h|${seriesKey}|${m}`);
-      if (bh) for (const b of bh) if (b.t >= from && b.t <= to) pts.push({ t: b.t, v: b.avg, min: b.min, max: b.max });
+    const d0 = Math.floor(from / DAY), d1 = Math.floor(to / DAY);
+    for (const k of await this.kv.keys(`r5|${seriesKey}|`)) {
+      const d = Number(k.split('|').pop());
+      if (d < d0 || d > d1) continue;
+      for (const b of (await this.kv.get<Bucket[]>(k)) ?? []) if (b.t >= from && b.t <= to) pts.push({ t: b.t, v: b.avg, min: b.min, max: b.max });
+    }
+    for (const k of await this.kv.keys(`r1h|${seriesKey}|`)) {
+      const m = Number(k.split('|').pop());
+      if (m < Math.floor(d0 / 31) || m > Math.floor(d1 / 31)) continue;
+      for (const b of (await this.kv.get<Bucket[]>(k)) ?? []) if (b.t >= from && b.t <= to) pts.push({ t: b.t, v: b.avg, min: b.min, max: b.max });
     }
     pts.sort((a, b) => a.t - b.t);
     const since = await this.localSince(seriesKey);
@@ -191,23 +283,32 @@ export class StatsRepository {
       const sums = new Map<number, number>();
       ms.t.forEach((t, i) => { const b = bucketOf(t); sums.set(b, (sums.get(b) ?? 0) + (ms.v[i] ?? 0)); });
       const ts = [...sums.keys()].sort((a, b) => a - b);
-      return { series: { t: ts, v: ts.map((t) => sums.get(t)!), bars: true }, source: ts.length ? 'miniserver' : 'none', error };
+      return { series: { t: ts, v: ts.map((t) => sums.get(t)!), bars: true }, source: ts.length ? 'miniserver' : 'none', error, from, to, sampleCount: ts.length };
     }
     const local = await this.getLocal(d.key, from, to);
-    let merged = mergeSeries(ms, { ...local.series, digital: d.digital }, gapThresholdSec(d));
+    const gap = gapThresholdSec(d);
+    let merged = mergeSeries(ms, { ...local.series, digital: d.digital }, gap);
     merged.digital = d.digital;
-    // coarse ranges: roll up to a sensible bucket so the band shows min/max
-    const bucket = range === '1Y' ? DAY : range === '30D' || range === '7D' ? HOUR : 0;
+    const sampleCount = merged.t.length;
+    // coarse ranges: roll up to hours (7D) or LOCAL days (30D, 1Y) so the band shows min/max. Change-only and step series
+    // are weighted by how long each value stood (a value held for 10 h counts 10 h, not once). Lanes keep their changes.
+    const bucket: 'hour' | 'day' | null = d.digital ? null : range === '1Y' || range === '30D' ? 'day' : range === '7D' ? 'hour' : null;
     if (bucket && merged.t.length) {
-      const bs = rollup(merged.t.map((t, i) => ({ t, v: merged.v[i] ?? NaN })), bucket);
+      const tz = this.tz;
+      const win = bucket === 'hour'
+        ? { startOf: (t: number) => Math.floor(t / HOUR) * HOUR, next: (b: number) => b + HOUR }
+        : { startOf: (t: number) => startOfLocalDay(t, tz), next: (b: number) => addLocalDays(b, 1, tz) };
+      const pts = merged.t.map((t, i) => ({ t, v: merged.v[i] ?? NaN }));
+      const weighted = d.changeOnly || d.stepAfter;
+      const bs = weighted ? rollupTimeWeighted(pts, { ...win, maxHoldSec: gap, endAt: to }) : rollupWith(pts, win);
       merged = bucketsToSeries(bs, d.digital);
     }
-    merged = extendToNow(merged, to, live, gapThresholdSec(d), d.changeOnly);
+    merged = extendToNow(merged, to, live, gap, d.changeOnly);
     merged = downsample(merged, r.maxPoints);
-    merged = withGaps(merged, Math.max(gapThresholdSec(d), bucket * 2));
+    merged = withGaps(merged, Math.max(gap, bucket === 'day' ? 2 * DAY : bucket === 'hour' ? 2 * HOUR : 0));
     // step-after only while points are the raw changes (not after rolling up to buckets)
     merged.step = d.stepAfter && !bucket;
     const hasMs = ms.t.length > 0, hasLocal = local.series.t.length > 0;
-    return { series: merged, source: hasMs && hasLocal ? 'both' : hasMs ? 'miniserver' : hasLocal ? 'local' : 'none', localSince: local.since, error };
+    return { series: merged, source: hasMs && hasLocal ? 'both' : hasMs ? 'miniserver' : hasLocal ? 'local' : 'none', localSince: local.since, error, from, to, sampleCount };
   }
 }

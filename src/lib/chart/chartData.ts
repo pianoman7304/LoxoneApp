@@ -1,0 +1,108 @@
+/** Pure helpers for the chart: x/y ranges, tick precision, aligned data, summaries. No DOM, no uPlot. */
+import { formatValue } from '../loxone/format';
+import { type Series, resampleOn, unionTimes } from '../loxone/rollup';
+
+export interface ChartLine {
+  series: Series;
+  label: string;
+  /** CSS custom property name without `--` (e.g. `chart-1`) */
+  color: string;
+  /** setpoint overlays: dashed step line */
+  dashed?: boolean;
+  /** hold the last value (step series) when this line is aligned on another line's time stamps */
+  hold?: boolean;
+  /** a hold / interpolation never spans more than this (s) */
+  gapSec: number;
+}
+
+export interface ChartModel {
+  /** uPlot AlignedData: x, then one array per line, then (optionally) band min and max of the primary line */
+  data: (number[] | (number | null)[])[];
+  hasBand: boolean;
+  /** for each aligned x index, the index into the primary series (or -1 where only another line has a point) */
+  primaryIndex: number[];
+}
+
+export function buildChartData(lines: ChartLine[]): ChartModel {
+  const base = lines[0].series;
+  const useBand = !!base.min && !!base.max && !base.digital && !base.bars && !base.step;
+  if (lines.length === 1) {
+    return { data: useBand ? [base.t, base.v, base.min!, base.max!] : [base.t, base.v], hasBand: useBand, primaryIndex: base.t.map((_, i) => i) };
+  }
+  const x = unionTimes(lines.map((l) => l.series));
+  const idx = new Map(base.t.map((t, i) => [t, i] as const));
+  const ys = lines.map((l) => resampleOn(l.series, x, !!l.hold, l.gapSec));
+  return { data: [x, ...ys], hasBand: false, primaryIndex: x.map((t) => idx.get(t) ?? -1) };
+}
+
+/** x range of a chart: ALWAYS the requested window, never derived from the data (P0-1, R2-01). */
+export function xRangeOf(range: { from: number; to: number }, bars = false, stepSec = 0): [number, number] {
+  const pad = bars ? stepSec / 2 : 0;
+  return [range.from - pad, range.to + pad];
+}
+
+/** Indices of points that have no neighbour (lone samples, points between gaps): they get a visible dot. */
+export function isolatedPoints(v: (number | null)[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < v.length; i++) {
+    if (v[i] === null || v[i] === undefined) continue;
+    if ((i === 0 || v[i - 1] == null) && (i === v.length - 1 || v[i + 1] == null)) out.push(i);
+  }
+  return out;
+}
+
+/** Y range with padding and a minimum span of two display steps (no duplicate ticks on a constant series). */
+export function yRangeOf(min: number, max: number, digits: number, o: { bars?: boolean; fixed?: [number, number] | null; digital?: boolean } = {}): [number, number] {
+  if (o.fixed) return o.fixed;
+  if (o.digital) return [-0.05, 1.05];
+  const step = Math.pow(10, -Math.min(digits, 3));
+  if (o.bars) return [0, Math.max(max, step * 2) * 1.1];
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return [0, 1];
+  let lo = min, hi = max;
+  if (hi - lo < step * 2) { const mid = (hi + lo) / 2; lo = mid - step; hi = mid + step; }
+  const pad = (hi - lo) * 0.12;
+  return [lo - pad, hi + pad];
+}
+
+/** Y axis increments no finer than the displayed precision (so ticks never repeat after rounding). */
+export function yIncrs(digits: number): number[] {
+  const base = [1, 2, 2.5, 5];
+  const out: number[] = [];
+  for (let e = -Math.min(digits, 3); e <= 7; e++) for (const b of base) { const v = b * Math.pow(10, e); if (v >= Math.pow(10, -digits) - 1e-12) out.push(+v.toFixed(6)); }
+  return out;
+}
+
+/** Tick labels: fixed precision, no "-0", consecutive duplicates blanked. */
+export function yTickLabels(vals: (number | null)[], digits: number, digital = false): string[] {
+  let prev = '';
+  return vals.map((v) => {
+    if (v === null || v === undefined) return '';
+    if (digital) return v === 0 ? 'Off' : v === 1 ? 'On' : '';
+    let s = (Math.abs(v) < Math.pow(10, -digits) / 2 ? 0 : v).toFixed(digits);
+    if (/^-0(\.0+)?$/.test(s)) s = s.slice(1);
+    if (s === prev) return '';
+    prev = s;
+    return s;
+  });
+}
+
+export interface ChartSummary { now?: number; min?: number; max?: number; avg?: number; text: string }
+
+/** One-line text for assistive technology and the note under the chart. */
+export function chartSummary(s: Series, label: string, rangeLabel: string, format?: string): ChartSummary {
+  const vals = s.v.filter((v): v is number => v !== null && Number.isFinite(v));
+  if (vals.length === 0) return { text: `${label}: no data in the last ${rangeLabel}.` };
+  const lo = Math.min(...(s.min ? s.min.filter((v): v is number => v !== null) : vals));
+  const hi = Math.max(...(s.max ? s.max.filter((v): v is number => v !== null) : vals));
+  const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+  const now = vals[vals.length - 1];
+  const f = (v: number) => formatValue(v, format).text;
+  if (s.digital) return { now, min: lo, max: hi, avg, text: `${label} over ${rangeLabel}: ${now >= 0.5 ? 'on' : 'off'} now, ${vals.filter((v) => v >= 0.5).length} of ${vals.length} points on.` };
+  return { now, min: lo, max: hi, avg, text: `${label} over ${rangeLabel}: now ${f(now)}, min ${f(lo)}, max ${f(hi)}, average ${f(avg)}.` };
+}
+
+/** "now" when the last point is live, otherwise its clock time (F20). */
+export function lastPointLabel(lastT: number | undefined, to: number, fmt: (t: number) => string): string {
+  if (lastT === undefined) return '';
+  return to - lastT <= 300 ? 'now' : fmt(lastT);
+}

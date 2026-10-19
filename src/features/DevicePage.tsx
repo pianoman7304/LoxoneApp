@@ -16,7 +16,7 @@ import { activeMoodIds, moodsOf } from '../lib/loxone/controls';
 import { formatValue } from '../lib/loxone/format';
 import { comfortStepCommand, ircView } from '../lib/loxone/irc';
 import { unixToLoxLocal } from '../lib/loxone/tz';
-import { describeSeries } from '../lib/loxone/statistics';
+import { describeSeries, withTargets } from '../lib/loxone/statistics';
 import type { LoxControl } from '../lib/loxone/structure';
 import { makeReader } from '../app/reader';
 import { HistoryTimeline } from './History';
@@ -223,7 +223,7 @@ function DeviceView({ control }: { control: LoxControl }) {
         <section className="section" style={{ marginTop: 'var(--s-4)' }}>
           <div className="toolbar"><h2 style={{ fontSize: 'var(--fs-lg)' }}>History</h2><RangeSelector value={range} onChange={setRange} /></div>
           <div className="stack" style={{ gap: 'var(--s-3)' }}>
-            {descs.map((d, i) => <ChartCard key={d.key} desc={d} range={range} title={d.label} height={220} colorIndex={i} />)}
+            {withTargets(descs).map(({ desc: d, target }, i) => <ChartCard key={d.key} desc={d} target={target} range={range} title={d.label} height={220} colorIndex={i} />)}
           </div>
         </section>
       )}

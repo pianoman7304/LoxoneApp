@@ -330,3 +330,7 @@ a { color: var(--accent); text-decoration: none; }
 .mini-plan { width: 56px; height: 56px; flex: none; background: var(--surface-2); border-radius: 8px; padding: 3px; }
 .map-select { flex: 1 1 100%; width: 100%; }
 @media (min-width: 700px) { .map-select { flex: 0 0 280px; width: 280px; } }
+
+/* chart summary line (accessible text under each chart) */
+.chart-summary { font-size: var(--fs-xs); color: var(--text-2); padding: var(--s-1) var(--s-1) 0; margin: 0; }
+.chart-empty.collecting { line-height: 1.5; }

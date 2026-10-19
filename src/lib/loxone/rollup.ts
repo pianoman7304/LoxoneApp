@@ -42,6 +42,25 @@ export function rollup(samples: Sample[], bucketSec: number): Bucket[] {
 }
 
 /** Combine finer buckets into coarser ones (n-weighted average); exact for min/max/avg. */
+/** Plain (per-sample) mean in arbitrary buckets, e.g. LOCAL days: `startOf` is evaluated once per bucket, not per sample. */
+export function rollupWith(samples: Sample[], o: Pick<WeightedOptions, 'startOf' | 'next'>): Bucket[] {
+  const sorted = samples.filter((x) => Number.isFinite(x.v)).sort((a, b) => a.t - b.t);
+  const out: Bucket[] = [];
+  let cur: Bucket | null = null, sum = 0, end = -Infinity;
+  for (const s of sorted) {
+    if (!cur || s.t >= end) {
+      if (cur) { cur.avg = sum / cur.n; out.push(cur); }
+      const start = o.startOf(s.t);
+      end = o.next(start);
+      cur = { t: start, min: s.v, max: s.v, avg: s.v, n: 0, last: s.v };
+      sum = 0;
+    }
+    cur.min = Math.min(cur.min, s.v); cur.max = Math.max(cur.max, s.v); cur.last = s.v; cur.n++; sum += s.v;
+  }
+  if (cur) { cur.avg = sum / cur.n; out.push(cur); }
+  return out;
+}
+
 export function rollupBuckets(buckets: Bucket[], bucketSec: number): Bucket[] {
   const out: Bucket[] = [];
   let cur: Bucket | null = null;
@@ -172,4 +191,76 @@ export function downsample(s: Series, maxPoints: number): Series {
     mx.push(n ? hi : null);
   }
   return { t, v, min: mn, max: mx, digital: s.digital, step: s.step };
+}
+
+// ---------------------------------------------------------------- time-weighted rollup (P0-5)
+
+export interface WeightedOptions {
+  /** start of the bucket that contains t (e.g. a local midnight) */
+  startOf(t: number): number;
+  /** start of the bucket after the one starting at `start` */
+  next(start: number): number;
+  /** a sample's value is held for at most this long (a dead sensor / paused app is not extrapolated) */
+  maxHoldSec: number;
+  /** the held value of the last sample ends no later than this (usually "now") */
+  endAt: number;
+}
+
+/**
+ * Time-weighted buckets for change-only and step series: a recorded value holds until the next recording
+ * (at most `maxHoldSec`, never beyond `endAt`), so a value that stood for 10 h weighs 10 h, not one sample.
+ * `min`/`max` cover every value that was in force inside the bucket, including one carried in from the previous bucket.
+ */
+export function rollupTimeWeighted(samples: Sample[], o: WeightedOptions): Bucket[] {
+  const s = samples.filter((x) => Number.isFinite(x.v)).sort((a, b) => a.t - b.t);
+  const acc = new Map<number, { w: number; sum: number; min: number; max: number; n: number; last: number }>();
+  const touch = (b: number, v: number, w: number, counted: boolean) => {
+    let e = acc.get(b);
+    if (!e) { e = { w: 0, sum: 0, min: v, max: v, n: 0, last: v }; acc.set(b, e); }
+    e.w += w; e.sum += v * w; e.min = Math.min(e.min, v); e.max = Math.max(e.max, v); e.last = v;
+    if (counted) e.n++;
+  };
+  for (let i = 0; i < s.length; i++) {
+    const { t, v } = s[i];
+    const stop = Math.min(i + 1 < s.length ? s[i + 1].t : Infinity, t + o.maxHoldSec, Math.max(o.endAt, t));
+    let b = o.startOf(t);
+    let from = t;
+    touch(b, v, 0, true);
+    for (let guard = 0; guard < 4000; guard++) {
+      const end = o.next(b);
+      const to = Math.min(end, stop);
+      if (to > from) touch(b, v, to - from, false);
+      if (end >= stop) break;
+      b = end; from = end;
+    }
+  }
+  return [...acc.entries()].sort((a, c) => a[0] - c[0]).map(([t, e]) => ({ t, min: e.min, max: e.max, avg: e.w > 0 ? e.sum / e.w : e.last, n: e.n, last: e.last }));
+}
+
+// ---------------------------------------------------------------- aligning series on one x axis (compare, target overlay)
+
+/**
+ * Values of `s` on the timestamps `ts`. `hold`: the last value stays in force for `maxAge` seconds (step series);
+ * otherwise values are linearly interpolated between two neighbours at most `maxAge` apart. Anything else is null.
+ */
+export function resampleOn(s: Series, ts: number[], hold: boolean, maxAge: number): (number | null)[] {
+  const out: (number | null)[] = [];
+  let j = 0;
+  for (const t of ts) {
+    while (j + 1 < s.t.length && s.t[j + 1] <= t) j++;
+    if (s.t.length === 0 || s.t[j] > t) { out.push(null); continue; }
+    const v0 = s.v[j];
+    if (v0 === null) { out.push(null); continue; }
+    if (s.t[j] === t) { out.push(v0); continue; }
+    if (hold) { out.push(t - s.t[j] <= maxAge ? v0 : null); continue; }
+    const v1 = s.v[j + 1];
+    if (j + 1 < s.t.length && v1 !== null && s.t[j + 1] - s.t[j] <= maxAge) out.push(v0 + ((v1 - v0) * (t - s.t[j])) / (s.t[j + 1] - s.t[j]));
+    else out.push(null);
+  }
+  return out;
+}
+
+/** Sorted union of the time stamps of several series. */
+export function unionTimes(list: Series[]): number[] {
+  return [...new Set(list.flatMap((s) => s.t))].sort((a, b) => a - b);
 }

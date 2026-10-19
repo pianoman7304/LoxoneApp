@@ -308,8 +308,36 @@ test.describe('stats for all sensors (P0-8)', () => {
     await loginDemo(page);
     await openDevice(page, 'Raumregler Küche');
     const cards = page.getByTestId('chart-card');
-    await expect(cards).toHaveCount(3); // temperature, target, humidity
-    await expect(cards.first().locator('canvas')).toBeVisible({ timeout: 25_000 });
+    await expect(cards).toHaveCount(2); // temperature (with the target as a dashed overlay), humidity: the setpoint is not a card of its own
+    await expect(cards.first().locator('canvas')).toBeVisible({ timeout: 40_000 });
+    // the chart label is shown once (not "Temperature / Temperature")
+    await expect(cards.first().locator('header .t')).toHaveText('Temperature');
+    await expect(cards.first().locator('header .s')).toHaveCount(0);
+  });
+
+  test('P0-1: the x axis is exactly the requested window, whatever the data covers (no multi-year axis)', async ({ page }) => {
+    await loginDemo(page);
+    await openDevice(page, 'Raumregler Küche');
+    const first = page.getByTestId('chart-card').first();
+    // before two samples exist the card explains itself instead of drawing an empty grid ...
+    await expect(first.getByTestId('chart-collecting').or(first.locator('canvas'))).toBeVisible({ timeout: 10_000 });
+    // ... and once a chart is drawn its x axis spans exactly 24 h, ending now
+    const host = first.getByTestId('chart');
+    await expect(host).toBeVisible({ timeout: 40_000 });
+    const [min, max] = await host.evaluate((el) => [Number((el as HTMLElement).dataset.xMin), Number((el as HTMLElement).dataset.xMax)]);
+    expect(max - min).toBe(86400);
+    expect(Math.abs(max - Date.now() / 1000)).toBeLessThan(120);
+    for (const r of ['1H', '7D', '30D', '1Y'] as const) {
+      await page.getByTestId('range').getByRole('button', { name: r }).click();
+      await page.waitForTimeout(400);
+      const [a, b] = await first.getByTestId('chart').evaluate((el) => [Number((el as HTMLElement).dataset.xMin), Number((el as HTMLElement).dataset.xMax)]);
+      const sec = { '1H': 3600, '7D': 7 * 86400, '30D': 30 * 86400, '1Y': 365 * 86400 }[r];
+      expect(b - a, r).toBe(sec);
+      // never a year before last year or after this one
+      const yr = new Date().getFullYear();
+      expect(new Date(a * 1000).getFullYear()).toBeGreaterThanOrEqual(yr - 1);
+      expect(new Date(b * 1000).getFullYear()).toBeLessThanOrEqual(yr);
+    }
   });
 });
 

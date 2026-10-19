@@ -1,107 +1,161 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import uPlot from 'uplot';
+import { useApp } from '../app/appStore';
+import { type ChartLine, buildChartData, isolatedPoints, xRangeOf, yIncrs, yRangeOf, yTickLabels } from '../lib/chart/chartData';
 import { formatDigits, formatValue } from '../lib/loxone/format';
 import type { Series } from '../lib/loxone/rollup';
+import type { ReferenceBand } from '../lib/loxone/statistics';
 
 export interface ChartProps {
-  series: Series;
+  /** the primary line first; further lines are setpoint overlays (dashed) or compare lines */
+  lines: ChartLine[];
+  /** the requested window: the x axis is exactly this (P0-1) */
+  range: { from: number; to: number };
   format?: string;
   height?: number;
-  color?: 'chart-1' | 'chart-2' | 'chart-3';
-  /** called while scrubbing: index into series (or null when the cursor leaves) */
+  /** called while scrubbing: index into the PRIMARY series (or null when the cursor leaves) */
   onScrub?: (i: number | null) => void;
   label: string;
+  /** shared Y axis across cards (Insights compare) */
+  yRange?: [number, number] | null;
+  fixedRange?: [number, number] | null;
+  bands?: ReferenceBand[];
+  describedBy?: string;
 }
 
 const css = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || '#888';
+const alpha = (hex: string, a: string) => (/^#[0-9a-f]{6}$/i.test(hex) ? hex + a : hex);
 
-/**
- * uPlot wrapper. Scrubbing (cursor/touch crosshair), step lines for digital values, bars for
- * per-interval consumption, min/max band, gaps for missing data (null points are not spanned).
- */
-export function Chart({ series, format, height = 180, color = 'chart-1', onScrub, label }: ChartProps) {
-  const host = useRef<HTMLDivElement>(null);
-  const plot = useRef<uPlot | null>(null);
-  const scrub = useRef(onScrub);
-  scrub.current = onScrub;
-  const [scheme, setScheme] = useState(0);
-
+/** Re-renders when the in-app theme (data-theme) or the OS colour scheme changes, so canvas colours follow (F23). */
+function useThemeVersion(): number {
+  const theme = useApp((s) => s.settings.theme);
+  const [n, setN] = useState(0);
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const h = () => setScheme((n) => n + 1);
+    const h = () => setN((x) => x + 1);
     mq.addEventListener('change', h);
-    return () => mq.removeEventListener('change', h);
+    const mo = new MutationObserver(h);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => { mq.removeEventListener('change', h); mo.disconnect(); };
   }, []);
+  return n * 10 + (theme === 'system' ? 0 : theme === 'dark' ? 1 : 2);
+}
 
-  const data = useMemo<uPlot.AlignedData>(() => {
-    const hasBand = !!series.min && !!series.max && !series.digital && !series.bars && !series.step;
-    return hasBand
-      ? [series.t, series.v, series.min!, series.max!]
-      : [series.t, series.v];
-  }, [series]);
-  const hasBand = data.length === 4;
+/**
+ * uPlot wrapper. Scrubbing, step lines for digital values, bars for per-interval consumption, min/max band,
+ * dashed setpoint overlay, health reference bands, gaps for missing data. The x scale is the REQUESTED window,
+ * so a series with one sample (uPlot would widen it to ~2.7 years) still shows exactly 24 h (R2-01).
+ */
+export function Chart({ lines, range, format, height = 180, onScrub, label, yRange, fixedRange, bands = [], describedBy }: ChartProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const scrub = useRef(onScrub);
+  scrub.current = onScrub;
+  const theme = useThemeVersion();
+  const primary = lines[0].series;
+  const model = useMemo(() => buildChartData(lines), [lines]);
   const digits = formatDigits(format);
+  const empty = primary.t.length === 0;
+  const key = lines.map((l) => l.color + (l.dashed ? 'd' : '')).join();
 
   useEffect(() => {
     const el = host.current;
-    if (!el || series.t.length === 0) return;
-    const stroke = css(`--${color}`);
+    if (!el || empty) return;
+    const lineCol = lines.map((l) => css(`--${l.color}`));
     const grid = css('--chart-grid');
     const axis = css('--chart-axis');
+    const stroke = lineCol[0];
+    const bars = !!primary.bars;
+    const stepSec = bars && primary.t.length > 1 ? primary.t[1] - primary.t[0] : 0;
+    const digital = !!primary.digital;
+    const xr = xRangeOf(range, bars, stepSec);
+    const iso = (i: number) => isolatedPoints(model.data[i + 1] as (number | null)[]);
+    const stepped = (l: ChartLine, i: number) => (i === 0 ? !!(primary.digital || primary.step) : !!(l.dashed || l.hold));
     const opts: uPlot.Options = {
       width: el.clientWidth || 300,
       height,
       padding: [8, 8, 0, 0],
       legend: { show: false },
       cursor: { drag: { x: false, y: false, setScale: false }, points: { size: 9, fill: stroke, stroke: css('--surface'), width: 2 }, y: false },
-      scales: { x: { time: true, range: (_u, min, max) => (max - min < 600 ? [max - 3600, max] : [min, max]) }, y: { range: (_u, min, max) => {
-        if (series.bars) return [0, Math.max(max, 1e-9) * 1.1];
-        const pad = (max - min || Math.abs(max) || 1) * 0.15;
-        return [min - pad, max + pad];
-      } } },
+      scales: {
+        // the window we asked for, whatever the data covers: uPlot would widen a single sample to ~2.7 years before calling this
+        x: { time: true, range: () => xr },
+        y: { range: (_u, min, max) => yRange ?? yRangeOf(min, max, digits, { bars, fixed: fixedRange ?? null, digital: digital && !fixedRange }) },
+      },
       axes: [
         { stroke: axis, grid: { stroke: grid, width: 1 }, ticks: { show: false }, font: '11px system-ui', size: 40 },
-        { stroke: axis, grid: { stroke: grid, width: 1 }, ticks: { show: false }, font: '11px system-ui', size: 44, values: (_u, vals) => vals.map((v) => (v === null ? '' : Number(v).toFixed(Math.min(digits, 2)))) },
+        {
+          stroke: axis, grid: { stroke: grid, width: 1 }, ticks: { show: false }, font: '11px system-ui', size: digital ? 36 : 46,
+          incrs: digital ? [1] : yIncrs(Math.min(digits, 2)),
+          values: (_u, vals) => yTickLabels(vals as (number | null)[], Math.min(digits, 2), digital && !fixedRange),
+        },
       ],
       series: [
         {},
-        {
-          label,
-          stroke,
-          width: 2,
-          fill: series.bars ? stroke : undefined,
-          paths: series.bars ? uPlot.paths.bars!({ size: [0.7, 40], radius: 0.15 }) : series.digital || series.step ? uPlot.paths.stepped!({ align: 1 }) : uPlot.paths.linear!(),
-          spanGaps: false,
-          points: { show: false },
-        },
-        ...(hasBand ? [
+        ...lines.map((l, i): uPlot.Series => {
+          const colour = lineCol[i];
+          const isolated = iso(i);
+          return {
+            label: l.label,
+            stroke: colour,
+            width: l.dashed ? 1.5 : 2,
+            dash: l.dashed ? [6, 4] : undefined,
+            fill: i === 0 && bars ? colour : undefined,
+            paths: i === 0 && bars ? uPlot.paths.bars!({ size: [0.7, 40], radius: 0.15 }) : stepped(l, i) ? uPlot.paths.stepped!({ align: 1 }) : uPlot.paths.linear!(),
+            spanGaps: false,
+            // a lone sample (or a point between two gaps) has no line: show it as a dot
+            points: isolated.length ? { show: true, size: 6, fill: colour, stroke: css('--surface'), width: 1, filter: () => isolated } : { show: false },
+          };
+        }),
+        ...(model.hasBand ? [
           { label: 'min', stroke: 'transparent', width: 0, points: { show: false }, spanGaps: false },
           { label: 'max', stroke: 'transparent', width: 0, points: { show: false }, spanGaps: false },
         ] : []),
       ],
-      bands: hasBand ? [{ series: [3, 2], fill: stroke + '26' }] : [],
+      bands: model.hasBand ? [{ series: [lines.length + 2, lines.length + 1], fill: alpha(stroke, '26') }] : [],
       hooks: {
-        setCursor: [(u) => { const i = u.cursor.idx; scrub.current?.(i === null || i === undefined ? null : i); }],
+        drawClear: [(u) => {
+          if (bands.length === 0) return;
+          const { ctx, bbox } = u;
+          const y0 = u.scales.y.min ?? 0, y1 = u.scales.y.max ?? 1;
+          ctx.save();
+          for (const b of bands) {
+            const top = u.valToPos(Math.min(b.to ?? y1, y1), 'y', true), bot = u.valToPos(Math.max(b.from, y0), 'y', true);
+            if (!(bot > top)) continue;
+            ctx.fillStyle = alpha(css(`--${b.tone}`), b.tone === 'ok' ? '1f' : '26');
+            ctx.fillRect(bbox.left, top, bbox.width, bot - top);
+          }
+          ctx.restore();
+        }],
+        setCursor: [(u) => {
+          const i = u.cursor.idx;
+          if (i === null || i === undefined) { scrub.current?.(null); return; }
+          const pi = model.primaryIndex[i];
+          scrub.current?.(pi === undefined || pi < 0 ? null : pi);
+        }],
       },
     };
-    const u = new uPlot(opts, data, el);
-    plot.current = u;
+    // test/diagnostic hook: the x window actually in force
+    const publish = (u: uPlot) => { el.dataset.xMin = String(u.scales.x.min); el.dataset.xMax = String(u.scales.x.max); };
+    opts.hooks!.setScale = [(u, k) => { if (k === 'x') publish(u); }];
+    opts.hooks!.ready = [publish];
+    const u = new uPlot(opts, model.data as uPlot.AlignedData, el);
     const ro = new ResizeObserver(() => { if (el.clientWidth > 0) u.setSize({ width: el.clientWidth, height }); });
     ro.observe(el);
-    return () => { ro.disconnect(); u.destroy(); plot.current = null; };
-  }, [data, height, color, label, digits, series.bars, series.digital, series.step, series.t.length, hasBand, scheme]);
+    return () => { ro.disconnect(); u.destroy(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model, height, key, label, digits, range.from, range.to, theme, yRange?.[0], yRange?.[1], fixedRange?.[0], fixedRange?.[1], bands.length, empty]);
 
-  if (series.t.length === 0) return <div className="chart-empty" style={{ height }}>No data for this range</div>;
-  return <div className="chart-host" ref={host} style={{ height }} role="img" aria-label={`${label} chart`} data-testid="chart" />;
+  if (empty) return <div className="chart-empty" style={{ height }}>No data for this range</div>;
+  return <div className="chart-host" ref={host} style={{ height }} role="img" aria-label={`${label} chart`} aria-describedby={describedBy} data-testid="chart" />;
 }
 
 /** Helper for readouts */
-export function readoutAt(series: Series, i: number | null, format?: string): { value: string; time: string } | null {
+export function readoutAt(series: Series, i: number | null, format?: string): { value: string; time: string; t: number } | null {
   const idx = i ?? lastValidIndex(series);
   if (idx < 0) return null;
   const v = series.v[idx];
   const t = new Date(series.t[idx] * 1000);
-  return { value: v === null ? '–' : formatValue(v, format).text, time: t.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }) };
+  return { value: v === null ? '–' : formatValue(v, format).text, time: t.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }), t: series.t[idx] };
 }
 
 export function lastValidIndex(s: Series): number {

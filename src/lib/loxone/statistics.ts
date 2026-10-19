@@ -129,6 +129,15 @@ export interface SeriesDescriptor {
   changeOnly: boolean;
   /** draw with step-after (hold the last value): V1 frequency 1, V2 modes 1/7, digital lanes, target setpoints */
   stepAfter: boolean;
+  /**
+   * Series collected on this device only: the collector's heartbeat in seconds. The gap threshold is 3 x heartbeat,
+   * so a period in which the app was closed is drawn as a gap instead of a held line (P0-5, R2-05).
+   */
+  heartbeatSec?: number;
+  /** fixed Y range (0-100 % lanes); digital lanes are always 0..1 */
+  fixedRange?: [number, number];
+  /** this series is the setpoint of the same control's measured series (drawn dashed on that chart, never as a card of its own) */
+  role?: 'target';
   /** name of the control state the collector samples locally and the live value comes from */
   localState?: string;
   /** value computed from several states instead of one number */
@@ -144,7 +153,21 @@ const V2_MODE_SEC: Record<number, number> = { 1: 600, 7: 600, 8: 300, 9: 600, 10
 /** Smallest gap (s) that is drawn as missing data on a change-only series. */
 export const CHANGE_ONLY_GAP_SEC = 6 * 3600;
 
-export const gapThresholdSec = (d: Pick<SeriesDescriptor, 'intervalSec' | 'changeOnly'>): number => (d.changeOnly ? Math.max(d.intervalSec, CHANGE_ONLY_GAP_SEC) : d.intervalSec);
+export const gapThresholdSec = (d: Pick<SeriesDescriptor, 'intervalSec' | 'changeOnly' | 'heartbeatSec'>): number =>
+  d.heartbeatSec ? d.heartbeatSec * 3 : d.changeOnly ? Math.max(d.intervalSec, CHANGE_ONLY_GAP_SEC) : d.intervalSec;
+
+/** Heartbeat of the local collector (s): analog values every 5 min, step series (lanes, setpoints) every 30 min. */
+export const LOCAL_ANALOG_HEARTBEAT_SEC = 300;
+export const LOCAL_STEP_HEARTBEAT_SEC = 1800;
+
+export interface ReferenceBand { from: number; to: number | null; tone: 'ok' | 'warn' | 'alert'; label: string }
+
+/** Health reference bands drawn behind a chart: CO2 above 1000 / 1400 ppm, comfortable humidity 40-60 %. */
+export function referenceBands(d: Pick<SeriesDescriptor, 'group' | 'format' | 'label'>): ReferenceBand[] {
+  if (d.group === 'co2') return [{ from: 1000, to: 1400, tone: 'warn', label: 'Ventilate' }, { from: 1400, to: null, tone: 'alert', label: 'Poor air' }];
+  if (d.group === 'humidity' && /%/.test(d.format ?? '') && !/pos|offen|open|closed/i.test(d.label)) return [{ from: 40, to: 60, tone: 'ok', label: '40–60 % comfortable' }];
+  return [];
+}
 
 const v1ChangeOnly = (f: number) => f === 1 || f >= 8;
 const v2ChangeOnly = (m: number) => m === 1 || m === 7 || m >= 8;
@@ -207,27 +230,33 @@ export function hasStatistics(c: LoxControl): boolean {
  */
 export function describeLocalSeries(c: LoxControl, covered: ReadonlySet<string> = new Set()): SeriesDescriptor[] {
   const has = (state: string) => !!c.states && state in c.states && !covered.has(state);
-  const base = { controlUuid: c.uuidAction, controlName: c.name, version: 0 as const, intervalSec: 900, changeOnly: true };
   const out: SeriesDescriptor[] = [];
   const add = (state: string, label: string, o: Partial<SeriesDescriptor> & Pick<SeriesDescriptor, 'group'>) => {
     if (!has(state)) return;
-    out.push({ ...base, key: `${c.uuidAction}:local:${state}`, label, digital: false, stepAfter: false, localState: state, ...o });
+    const stepLike = !!(o.digital || o.stepAfter);
+    out.push({
+      controlUuid: c.uuidAction, controlName: c.name, version: 0, key: `${c.uuidAction}:local:${state}`, label, digital: false, stepAfter: false, localState: state,
+      // analog values are sampled regularly (not change-only): a gap is 3 x heartbeat. Step series hold their value, but only for 3 x their heartbeat.
+      changeOnly: stepLike, heartbeatSec: stepLike ? LOCAL_STEP_HEARTBEAT_SEC : LOCAL_ANALOG_HEARTBEAT_SEC,
+      intervalSec: (stepLike ? LOCAL_STEP_HEARTBEAT_SEC : LOCAL_ANALOG_HEARTBEAT_SEC) * 3, ...o,
+    });
   };
   const tf = c.details?.format ?? '%.1f°';
+  const pct: Partial<SeriesDescriptor> & Pick<SeriesDescriptor, 'group'> = { format: '%.0f%%', valueScale: 100, group: 'activity', stepAfter: true, fixedRange: [0, 100] };
   switch (c.type) {
     case 'InfoOnlyAnalog': add('value', c.name, { format: c.details?.format, group: sensorGroup(c) ?? 'activity' }); break;
     case 'IRoomControllerV2':
       add('tempActual', 'Temperature', { format: tf, group: 'temperature' });
-      add('tempTarget', 'Target', { format: tf, group: 'temperature', stepAfter: true });
+      add('tempTarget', 'Target', { format: tf, group: 'temperature', stepAfter: true, role: 'target' });
       add('humidityActual', 'Humidity', { format: '%.0f%%', group: 'humidity' });
       add('co2', 'CO₂', { format: '%.0f ppm', group: 'co2' });
       break;
     case 'Meter': add('actual', 'Power', { format: c.details?.actualFormat ?? '%.2f kW', group: 'energy' }); break;
     case 'InfoOnlyDigital': add('active', 'Active', { digital: true, stepAfter: true, group: 'activity', format: '%d' }); break;
-    case 'Window': add('position', 'Open', { format: '%.0f%%', valueScale: 100, group: 'activity', stepAfter: true }); break;
-    case 'Jalousie': add('position', 'Closed', { format: '%.0f%%', valueScale: 100, group: 'activity', stepAfter: true }); break;
-    case 'Gate': add('position', 'Open', { format: '%.0f%%', valueScale: 100, group: 'activity', stepAfter: true }); break;
-    case 'Dimmer': add('position', 'Level', { format: '%.0f%%', group: 'activity', stepAfter: true }); break;
+    case 'Window': add('position', 'Open', pct); break;
+    case 'Jalousie': add('position', 'Closed', pct); break;
+    case 'Gate': add('position', 'Open', pct); break;
+    case 'Dimmer': add('position', 'Level', { ...pct, valueScale: undefined }); break;
     case 'Switch': case 'TimedSwitch': case 'LightController': add('active', 'On', { digital: true, stepAfter: true, group: 'activity', format: '%d' }); break;
     case 'Alarm': add('armed', 'Armed', { digital: true, stepAfter: true, group: 'activity', format: '%d' }); break;
     case 'LightControllerV2': add('activeMoods', 'On', { digital: true, stepAfter: true, derive: 'lightOn', group: 'activity', format: '%d' }); break;
@@ -303,4 +332,13 @@ export class MiniserverStatisticsClient {
     }
     return all;
   }
+}
+
+/** Series of ONE control as chart cards: a setpoint (`role: 'target'`) is not a card of its own but the dashed overlay of the measurement in the same group. */
+export function withTargets(descs: SeriesDescriptor[]): { desc: SeriesDescriptor; target?: SeriesDescriptor }[] {
+  const targets = descs.filter((d) => d.role === 'target');
+  const out = descs.filter((d) => d.role !== 'target').map((desc) => ({ desc, target: targets.find((t) => t.controlUuid === desc.controlUuid && t.group === desc.group && desc.localState !== undefined) }));
+  // a setpoint without a measurement (no match above) stays a card
+  const used = new Set(out.map((o) => o.target?.key));
+  return [...out, ...targets.filter((t) => !used.has(t.key)).map((desc) => ({ desc }))];
 }

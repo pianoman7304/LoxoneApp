@@ -13,8 +13,10 @@ interface Watch { control: LoxControl; desc: SeriesDescriptor; stateUuid: string
  * lights, blinds, gates, motion and the alarm get their history here ("this device since ...").
  *  - analog values: at most one sample per minute, plus a heartbeat every 5 minutes
  *  - digital lanes and setpoints (step series): every change (deduplicated), plus a heartbeat every 30 minutes
- *  - a first sample ~20 s after start so a quiet series has a point even if nothing changes
- * Samples are flushed in batches.
+ *  - a first sample ~8 s after start so a quiet series has a point even if nothing changes
+ * Samples are buffered in memory and flushed once a minute (plus ~3 s after the first sample, when the page is hidden and on
+ * pagehide) into append-only per-hour keys. Compaction, pruning of removed controls and the storage guard run on start and every hour
+ * (P0-5).
  */
 export class SampleCollector {
   private watches = new Map<string, Watch[]>(); // state uuid -> series
@@ -25,7 +27,9 @@ export class SampleCollector {
   private heartbeat?: ReturnType<typeof setInterval>;
   private first?: ReturnType<typeof setTimeout>;
   private soon?: ReturnType<typeof setTimeout>;
+  private maint?: ReturnType<typeof setInterval>;
   private unsub?: () => void;
+  private lifecycle?: () => void;
   private model?: StructureModel;
 
   constructor(private readonly repo: StatsRepository, private readonly store: StateStore, private readonly now: () => number = () => Date.now() / 1000) {}
@@ -50,8 +54,17 @@ export class SampleCollector {
     this.unsub = this.store.onChange((uuid) => {
       for (const w of this.watches.get(uuid) ?? []) this.record(w, false);
     });
-    this.timer = setInterval(() => void this.flush(), 15_000);
-    this.first = setTimeout(() => this.sampleAll(false), 20_000);
+    this.timer = setInterval(() => void this.flush(), 60_000);
+    this.maint = setInterval(() => void this.maintain(), 3_600_000);
+    void this.maintain();
+    if (typeof document !== 'undefined') {
+      const hidden = () => { if (document.visibilityState === 'hidden') void this.flush(); };
+      const gone = () => void this.flush();
+      document.addEventListener('visibilitychange', hidden);
+      window.addEventListener('pagehide', gone);
+      this.lifecycle = () => { document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', gone); };
+    }
+    this.first = setTimeout(() => this.sampleAll(true), 8_000);
     let beats = 0;
     this.heartbeat = setInterval(() => { beats++; this.sampleAll(true, beats % 6 === 0); }, 300_000);
   }
@@ -85,11 +98,19 @@ export class SampleCollector {
       await this.repo.markLocalStart(key, samples[0].t);
       await this.repo.addRaw(key, samples);
     }
-    if (entries.length && Math.random() < 0.05) for (const [key] of entries) await this.repo.compact(key);
+  }
+
+  /** Deterministic housekeeping: compaction, pruning of series that no longer exist, storage guard. */
+  async maintain(): Promise<void> {
+    const keys = new Set<string>();
+    for (const ws of this.watches.values()) for (const w of ws) keys.add(w.desc.key);
+    // series of the Miniserver (statistics) that are not sampled locally have no local data to prune; keep every described key
+    if (this.model) for (const c of this.model.topLevelControls) for (const d of describeSeries(c)) keys.add(d.key);
+    try { await this.repo.maintain(keys); } catch { /* storage unavailable: nothing to maintain */ }
   }
 
   stop(): void {
-    clearInterval(this.timer); clearInterval(this.heartbeat); clearTimeout(this.first); clearTimeout(this.soon); this.soon = undefined; this.unsub?.();
+    clearInterval(this.timer); clearInterval(this.heartbeat); clearInterval(this.maint); clearTimeout(this.first); clearTimeout(this.soon); this.soon = undefined; this.unsub?.(); this.lifecycle?.(); this.lifecycle = undefined;
     void this.flush();
   }
 }
