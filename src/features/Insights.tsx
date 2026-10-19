@@ -1,9 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useApp } from '../app/appStore';
+import type { RangeKey, SeriesResult } from '../app/stats/repository';
 import { ChartCard, RangeSelector } from '../components/ChartCard';
 import { PageHead } from '../components/PageHead';
-import type { RangeKey } from '../app/stats/repository';
-import { describeSeries, type SeriesDescriptor, type SeriesGroup } from '../lib/loxone/statistics';
+import { ROOM_GROUPS, activityRooms, COMPARE_MAX, energyItems, isEmptySeries, roomItems, seriesExtent, sharedExtent } from '../lib/loxone/insights';
+import type { SeriesGroup } from '../lib/loxone/statistics';
+import { ActivityTimeline } from './insights/ActivityTimeline';
+import { CompareCard } from './insights/CompareCard';
+import { OverviewTable } from './insights/OverviewTable';
 
 const GROUPS: { id: SeriesGroup; label: string }[] = [
   { id: 'temperature', label: 'Temperature' }, { id: 'humidity', label: 'Humidity' }, { id: 'co2', label: 'CO₂' }, { id: 'light', label: 'Light' },
@@ -12,38 +16,91 @@ const GROUPS: { id: SeriesGroup; label: string }[] = [
 
 function load<T extends string>(k: string, fallback: T): T { try { return (localStorage.getItem(k) as T) || fallback; } catch { return fallback; } }
 
-/** Every chartable series of every control: Miniserver statistics where enabled, otherwise collected on this device (P0-8). */
+/**
+ * Sensor history, organised for reading (P1-1): an overview table first, then ONE card per room per quantity (the room's
+ * sensor, with the setpoint as a dashed overlay), optional shared Y axis and compare, activity as timelines, and series without
+ * data folded away behind "N without data".
+ */
 export function Insights() {
   const model = useApp((s) => s.model)!;
   const [range, setRange] = useState<RangeKey>(() => load('lox.range', '24H'));
   const [group, setGroup] = useState<SeriesGroup>(() => load('lox.group', 'temperature'));
-  const set = (r: RangeKey) => { setRange(r); try { localStorage.setItem('lox.range', r); } catch { /* ignore */ } };
-  const setG = (g: SeriesGroup) => { setGroup(g); try { localStorage.setItem('lox.group', g); } catch { /* ignore */ } };
+  const [shared, setShared] = useState(false);
+  const [compare, setCompare] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [open, setOpen] = useState<string | null>(null);
+  const [extents, setExtents] = useState<Record<string, [number, number]>>({});
+  const [empties, setEmpties] = useState<Record<string, boolean>>({});
+  const set = (r: RangeKey) => { setRange(r); setEmpties({}); setExtents({}); try { localStorage.setItem('lox.range', r); } catch { /* ignore */ } };
+  const setG = (g: SeriesGroup) => { setGroup(g); setPicked([]); setOpen(null); setEmpties({}); setExtents({}); try { localStorage.setItem('lox.group', g); } catch { /* ignore */ } };
 
-  const items = useMemo(() => {
-    const out: Record<SeriesGroup, { desc: SeriesDescriptor; room?: string; id: string }[]> = { temperature: [], humidity: [], co2: [], light: [], energy: [], activity: [] };
-    for (const c of model.topLevelControls) {
-      for (const d of describeSeries(c)) out[d.group ?? 'activity'].push({ desc: d, room: model.roomName(c), id: c.uuidAction });
-    }
-    for (const g of Object.keys(out) as SeriesGroup[]) out[g].sort((a, b) => (a.room ?? '').localeCompare(b.room ?? '', 'de') || a.desc.controlName.localeCompare(b.desc.controlName, 'de') || a.desc.label.localeCompare(b.desc.label));
-    return out;
+  const roomGroup = ROOM_GROUPS.includes(group);
+  const itemsByGroup = useMemo(() => {
+    const m = {} as Record<SeriesGroup, ReturnType<typeof roomItems>>;
+    for (const g of ROOM_GROUPS) m[g] = roomItems(model, g);
+    m.energy = energyItems(model);
+    m.activity = [];
+    return m;
   }, [model]);
+  const rooms = useMemo(() => activityRooms(model), [model]);
+  const counts: Record<SeriesGroup, number> = { ...Object.fromEntries(GROUPS.map((g) => [g.id, itemsByGroup[g.id].length])) as Record<SeriesGroup, number>, activity: rooms.length };
 
-  const list = items[group];
+  const items = itemsByGroup[group];
+  const onResult = useCallback((key: string, r: SeriesResult) => {
+    const empty = r.source === 'none' || isEmptySeries(r.series);
+    setEmpties((e) => (e[key] === empty ? e : { ...e, [key]: empty }));
+    const x = seriesExtent(r.series);
+    if (x) setExtents((e) => (e[key] && e[key][0] === x[0] && e[key][1] === x[1] ? e : { ...e, [key]: x }));
+  }, []);
+  const onRoomEmpty = useCallback((id: string, empty: boolean) => setEmpties((e) => (e[id] === empty ? e : { ...e, [id]: empty })), []);
+
+  const yRange = shared && roomGroup ? sharedExtent(items.filter((i) => !empties[i.desc.key]).flatMap((i) => (extents[i.desc.key] ? [extents[i.desc.key]] : []))) : null;
+  const hiddenItems = items.filter((i) => empties[i.desc.key]);
+  const hiddenRooms = rooms.filter((r) => empties[r.id]);
+  const pickedItems = picked.flatMap((id) => { const it = items.find((i) => i.id === id); return it ? [it] : []; });
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < COMPARE_MAX ? [...p, id] : p));
+  const openCard = (id: string) => {
+    setOpen(id);
+    requestAnimationFrame(() => document.getElementById(`card-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+  };
+  const total = group === 'activity' ? rooms.length : items.length;
+
   return (
     <>
       <PageHead title="Insights" sub="Sensor history from the Miniserver and this device" />
       <div className="chips-scroll" role="group" aria-label="Chart group" data-testid="groups" style={{ marginBottom: 'var(--s-3)' }}>
-        {GROUPS.map((g) => <button key={g.id} className="pill-btn" aria-pressed={group === g.id} onClick={() => setG(g.id)}>{g.label}<span className="count">{items[g.id].length}</span></button>)}
+        {GROUPS.map((g) => <button key={g.id} className="pill-btn" aria-pressed={group === g.id} onClick={() => setG(g.id)}>{g.label}<span className="count">{counts[g.id]}</span></button>)}
       </div>
-      <div className="toolbar"><span className="note">{list.length} {list.length === 1 ? 'chart' : 'charts'}</span><RangeSelector value={range} onChange={set} /></div>
-      {list.length === 0 ? <div className="empty"><h3>Nothing to chart in this group</h3><p>Sensors and devices of this kind show up here automatically.</p></div> : (
-        <div className="chart-grid" data-testid="insight-grid">
-          {list.map((it, i) => (
-            <ChartCard key={it.desc.key} desc={it.desc} range={range} link={`/device/${it.id}`}
-              title={group === 'energy' || group === 'activity' ? it.desc.controlName : it.room ?? it.desc.controlName} colorIndex={group === 'energy' ? i : 0} />
-          ))}
+      <div className="toolbar">
+        <span className="note">{total} {group === 'activity' ? (total === 1 ? 'room' : 'rooms') : total === 1 ? 'chart' : 'charts'}</span>
+        <RangeSelector value={range} onChange={set} />
+      </div>
+      {roomGroup && items.length > 1 && (
+        <div className="insight-tools" role="group" aria-label="Chart options">
+          <button className="pill-btn" aria-pressed={shared} onClick={() => setShared((s) => !s)} data-testid="shared-y">Shared scale</button>
+          <button className="pill-btn" aria-pressed={compare} onClick={() => { setCompare((c) => !c); setPicked([]); }} data-testid="compare-toggle">Compare</button>
+          {compare && <span className="note">Tick up to {COMPARE_MAX} rooms in the table</span>}
         </div>
+      )}
+      {total === 0 ? <div className="empty"><h3>Nothing to chart in this group</h3><p>Sensors and devices of this kind show up here automatically.</p></div> : group === 'activity' ? (
+        <>
+          <div className="chart-grid" data-testid="insight-grid">
+            {rooms.map((r) => <ActivityTimeline key={r.id} room={r} range={range} onEmpty={onRoomEmpty} hidden={!!empties[r.id]} />)}
+          </div>
+          {hiddenRooms.length > 0 && <details className="without-data" data-testid="without-data"><summary>{hiddenRooms.length} without data in this range</summary><p className="note">{hiddenRooms.map((r) => r.title).join(', ')}</p></details>}
+        </>
+      ) : (
+        <>
+          {roomGroup && compare && pickedItems.length > 0 && <CompareCard items={pickedItems} range={range} />}
+          {roomGroup && <OverviewTable items={items} hiddenKeys={empties} compare={compare} selected={picked} onToggle={toggle} onOpen={openCard} range={range} />}
+          <div className="chart-grid" data-testid="insight-grid">
+            {items.map((it, i) => (
+              <ChartCard key={it.id} hidden={!!empties[it.desc.key]} id={`card-${it.id}`} desc={it.desc} target={it.target} range={range} link={`/device/${it.desc.controlUuid}`} title={it.title} yRange={yRange}
+                colorIndex={group === 'energy' ? i : 0} onResult={onResult} highlight={open === it.id} />
+            ))}
+          </div>
+          {hiddenItems.length > 0 && <details className="without-data" data-testid="without-data"><summary>{hiddenItems.length} without data in this range</summary><p className="note">{hiddenItems.map((i) => i.title).join(', ')}</p></details>}
+        </>
       )}
     </>
   );

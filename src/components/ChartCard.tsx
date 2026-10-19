@@ -30,6 +30,20 @@ export function useLiveValue(desc: SeriesDescriptor): number | undefined {
   return useMemo(() => (model && control ? localValue(control, desc, makeReader(model)) : undefined), [model, control, desc, v]);
 }
 
+/** Live value of each series' state (the "now" column and the chart's last point), keyed by series key. */
+export function useLiveValues(descs: SeriesDescriptor[]): Map<string, number | undefined> {
+  const model = useApp((s) => s.model);
+  const controls = useMemo(() => (model ? [...new Set(descs.map((d) => d.controlUuid))].flatMap((u) => { const c = model.controls.get(u); return c ? [c] : []; }) : []), [model, descs]);
+  const uuids = useMemo(() => stateUuidsOf(controls), [controls]);
+  const v = useStateVersion(uuids);
+  return useMemo(() => {
+    const m = new Map<string, number | undefined>();
+    if (model) { const r = makeReader(model); for (const d of descs) { const c = model.controls.get(d.controlUuid); m.set(d.key, c ? localValue(c, d, r) : undefined); } }
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model, descs, v]);
+}
+
 export function useSeries(desc: SeriesDescriptor, range: RangeKey, enabled = true): { result: SeriesResult | null; loading: boolean } {
   const [result, setResult] = useState<SeriesResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -89,8 +103,14 @@ function SourceNote({ result, unit, range }: { result: SeriesResult; unit: strin
   );
 }
 
-export function ChartCard({ desc, range, title, link, height = 160, colorIndex = 0, target, yRange }: {
+export function ChartCard({ desc, range, title, link, height = 160, colorIndex = 0, target, yRange, onResult, id, highlight, hidden }: {
   desc: SeriesDescriptor; range: RangeKey; title?: string; link?: string; height?: number; colorIndex?: number;
+  /** reports every loaded result (extent for the shared Y axis, emptiness for "N without data") */
+  onResult?(key: string, r: SeriesResult): void;
+  id?: string;
+  highlight?: boolean;
+  /** folded away (no data in the range) but kept mounted so it keeps retrying */
+  hidden?: boolean;
   /** the setpoint of this measurement: drawn as a dashed step on the same chart (P1-1a) */
   target?: SeriesDescriptor;
   yRange?: [number, number] | null;
@@ -99,6 +119,9 @@ export function ChartCard({ desc, range, title, link, height = 160, colorIndex =
   const { result, loading } = useSeries(desc, range, visible);
   const tgt = useSeries(target ?? desc, range, visible && !!target);
   const [scrub, setScrub] = useState<number | null>(null);
+  const report = useRef(onResult);
+  report.current = onResult;
+  useEffect(() => { if (result) report.current?.(desc.key, result); }, [result, desc.key]);
   const ro = result ? readoutAt(result.series, scrub, desc.format) : null;
   const unit = formatValue(0, desc.format).unit;
   const name = title ?? desc.controlName;
@@ -114,7 +137,7 @@ export function ChartCard({ desc, range, title, link, height = 160, colorIndex =
   // device pages pass the control label as the title: show it once
   const showSub = (title ?? desc.controlName) !== desc.label;
   return (
-    <div className="chart-card" ref={ref} data-testid="chart-card" data-series={desc.key}>
+    <div className="chart-card" ref={ref} id={id} data-testid="chart-card" data-series={desc.key} data-highlight={highlight ? 'true' : undefined} hidden={hidden}>
       <header>
         <div>
           {link ? <Link to={link} className="t">{name}</Link> : <span className="t">{name}</span>}

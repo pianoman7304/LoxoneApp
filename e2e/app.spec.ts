@@ -348,21 +348,68 @@ test.describe('real room names and floors (P0-7)', () => {
   });
 });
 
-test.describe('stats for all sensors (P0-8)', () => {
-  test('Insights lists room-controller series and activity lanes collected on this device', async ({ page }) => {
+test.describe('stats for all sensors (P0-8) and Insights v2 (P1-1)', () => {
+  test('one card per room per quantity, an overview table first, the setpoint is never a card of its own', async ({ page }) => {
     await loginDemo(page);
     await gotoTab(page, 'Insights');
-    const cards = (suffix: string) => page.locator(`[data-testid="chart-card"][data-series$="${suffix}"]`);
-    await expect(cards(':local:tempActual').first()).toBeAttached();
-    await expect(cards(':local:tempTarget').first()).toBeAttached();
+    await expect(page.getByTestId('overview')).toBeVisible();
+    const rows = page.locator('[data-testid="overview-row"]:not([hidden])');
+    const cards = page.locator('[data-testid="chart-card"]:not([hidden])');
+    // series without data are folded away once they are known to be empty: the table and the cards agree
+    await expect.poll(async () => (await rows.count()) - (await cards.count()), { timeout: 15_000 }).toBe(0);
+    const n = await rows.count();
+    expect(n).toBeGreaterThan(5);
+    expect(n).toBeLessThanOrEqual(18);
+    const titles = await cards.locator('header .t').allTextContents();
+    expect(new Set(titles).size).toBe(titles.length); // no room twice (R2-02)
+    expect(titles.every((t) => t === t.trim() && !/^(EG|OG|UG) /.test(t))).toBe(true);
+    // no setpoint card
+    expect(await page.locator('[data-testid="chart-card"][data-series$=":local:tempTarget"]').count()).toBe(0);
+    // the overview comes first on the page
+    const tableY = (await page.getByTestId('overview').boundingBox())!.y;
+    const cardY = (await cards.first().boundingBox())!.y;
+    expect(tableY).toBeLessThan(cardY);
+    // a row shows now, a 24 h range and a trend
+    await expect(rows.first().getByTestId('ov-now')).not.toHaveText('–', { timeout: 15_000 });
+  });
+
+  test('the overview sorts, a row opens its chart, the shared scale toggles, compare overlays up to four rooms', async ({ page }) => {
+    await loginDemo(page);
+    await gotoTab(page, 'Insights');
+    await expect(page.getByTestId('overview-row').first()).toBeVisible();
+    const names = async () => page.getByTestId('overview-row').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.room));
+    const byRoom = await names();
+    await page.getByTestId('sort-room').click(); // already ascending: now descending
+    expect(await names()).toEqual([...byRoom].reverse());
+    await page.getByTestId('sort-now').click();
+    expect(await names()).toHaveLength(byRoom.length);
+    await page.getByTestId('shared-y').click();
+    await expect(page.getByTestId('shared-y')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('compare-toggle').click();
+    const boxes = page.getByRole('checkbox');
+    await boxes.nth(0).check(); await boxes.nth(1).check(); await boxes.nth(2).check(); await boxes.nth(3).check();
+    await expect(boxes.nth(4)).toBeDisabled(); // at most four
+    await expect(page.getByTestId('compare-card')).toBeVisible();
+    await expect(page.getByTestId('compare-card').getByRole('list', { name: 'Legend' }).getByRole('listitem')).toHaveCount(4);
+    await page.getByTestId('compare-toggle').click();
+    await page.getByRole('button', { name: /^Open the chart of/ }).first().click();
+    await expect(page.locator('[data-testid="chart-card"][data-highlight="true"]')).toHaveCount(1);
+  });
+
+  test('humidity, light and activity: per-room cards and timelines collected on this device', async ({ page }) => {
+    await loginDemo(page);
+    await gotoTab(page, 'Insights');
     await page.getByRole('button', { name: 'Humidity' }).click();
-    await expect(cards(':local:humidityActual').first()).toBeAttached();
+    expect(await page.getByTestId('chart-card').count()).toBeGreaterThan(3);
     await page.getByRole('button', { name: 'Light' }).click();
-    await expect(cards(':local:value').first()).toBeAttached(); // lux sensor without Miniserver statistics
+    await expect(page.locator('[data-testid="chart-card"][data-series$=":local:value"]').first()).toBeAttached(); // lux sensor without Miniserver statistics
     await page.getByRole('button', { name: 'Activity' }).click();
-    for (const s of [':local:activeMoods', ':local:position', ':local:armed', ':local:active']) await expect(cards(s).first()).toBeAttached();
-    await expect(cards(':local:activeMoods').first().locator('canvas')).toBeVisible({ timeout: 25_000 });
-    await expect(cards(':local:activeMoods').first().getByTestId('chart-source')).toContainText('Collected on this device');
+    // timelines, not 37 charts: one card per room with a lane per series
+    await expect(page.getByTestId('timeline-card').first()).toBeVisible();
+    expect(await page.getByTestId('chart-card').count()).toBe(0);
+    await page.getByTestId('timeline-card').filter({ hasText: 'Küche' }).scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('timeline-card').filter({ hasText: 'Küche' }).getByTestId('lane').first()).toBeVisible({ timeout: 40_000 });
+    await expect(page.getByTestId('timeline-card').filter({ hasText: 'Küche' })).toContainText('Licht Küche');
   });
 
   test('the thermostat page shows its history', async ({ page }) => {
