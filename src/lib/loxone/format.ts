@@ -67,9 +67,9 @@ function trimFloat(n: number, digits: number): string {
 /** The literal suffix after the number spec, e.g. "°C", "%", "ppm", "kWh". */
 export function unitOf(format?: string): string {
   if (!format) return '';
-  const f = format.replace(/<v(\.\d+)?>/g, '%f').replace(/%%/g, '\u0000');
+  const f = format.replace(/<v(\.\d+)?>/g, '%f').replace(/%%/g, '\uE000');
   const m = SPEC.exec(f);
   if (!m) return '';
-  const after = f.slice((m.index ?? 0) + m[0].length).replace(/\u0000/g, '%').trim();
+  const after = f.slice((m.index ?? 0) + m[0].length).replace(/\uE000/g, '%').trim();
   return after;
 }

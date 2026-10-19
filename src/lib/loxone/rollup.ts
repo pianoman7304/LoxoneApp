@@ -9,6 +9,8 @@ export interface Series {
   max?: (number | null)[];
   /** true for digital (0/1) series: drawn as steps */
   digital?: boolean;
+  /** draw as bars (per-interval consumption) */
+  bars?: boolean;
 }
 
 export const FIVE_MIN = 300;

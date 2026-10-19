@@ -12,3 +12,5 @@ export * from './rollup';
 export * from './transport';
 export * from './cloud';
 export * from './session';
+export * from './controls';
+export * from './summary';

@@ -1,0 +1,35 @@
+import { type Page, expect, request } from '@playwright/test';
+
+export const MOCK = 'http://127.0.0.1:7791';
+
+export async function loginDemo(page: Page): Promise<void> {
+  await page.goto('/');
+  await expect(page.getByTestId('login-form')).toBeVisible();
+  await page.getByTestId('use-demo').click();
+  await page.getByTestId('login-submit').click();
+  await expect(page.getByRole('heading', { name: 'Bramasole Maienfeld' })).toBeVisible({ timeout: 20_000 });
+}
+
+export async function mockSet(name: string, state: string, v: string | number): Promise<void> {
+  const ctx = await request.newContext();
+  const r = await ctx.get(`${MOCK}/__mock/set?name=${encodeURIComponent(name)}&state=${state}&v=${encodeURIComponent(String(v))}`);
+  expect(r.ok()).toBeTruthy();
+  await ctx.dispose();
+}
+
+export async function mockGet(path: string): Promise<any> {
+  const ctx = await request.newContext();
+  const r = await ctx.get(`${MOCK}${path}`);
+  const j = await r.json();
+  await ctx.dispose();
+  return j;
+}
+
+export const card = (page: Page, name: string) => page.locator(`[data-testid="device-card"][data-name="${name}"]`).first();
+
+/** Navigate with the tab bar (phone) or sidebar (desktop). */
+export async function gotoTab(page: Page, name: string): Promise<void> {
+  await page.getByRole('link', { name, exact: true }).first().click();
+}
+
+export function isPhone(page: Page): boolean { return (page.viewportSize()?.width ?? 1000) < 900; }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- merged into the generated iOS Info.plist by `tauri ios build` -->
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Loxone Home connects to your Miniserver on the local network to show and control your home.</string>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsArbitraryLoads</key><true/>
+    <key>NSAllowsLocalNetworking</key><true/>
+  </dict>
+  <key>NSBonjourServices</key>
+  <array><string>_http._tcp</string></array>
+  <key>ITSAppUsesNonExemptEncryption</key><false/>
+</dict>
+</plist>

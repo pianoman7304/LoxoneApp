@@ -45,7 +45,7 @@ export function powerAt(t: number, scale = 1): number {
 
 /** kWh, closed-form integral of the smooth part of powerAt, so diff(total) matches actual. */
 export function energyTotalAt(t: number, scale = 1, base = 18000): number {
-  const hours = t / 3600;
+  const hours = (t - 1.7e9) / 3600;
   const h = frac(t) * 24;
   return base + scale * (0.6 * hours + (0.4 * 24) / (2 * Math.PI) * (-Math.cos((2 * Math.PI * (h - 6)) / 24)));
 }
@@ -61,7 +61,7 @@ export function solarTotalAt(t: number): number {
   const day = Math.floor(t / DAY);
   const h = frac(t) * 24;
   const intra = h <= 6 ? 0 : h >= 19 ? 1 : (1 - Math.cos(Math.PI * (h - 6) / 13)) / 2;
-  return 9000 + day * 14 + 14 * intra;
+  return 9000 + (day - 19700) * 14 + 14 * intra;
 }
 
 export function historyEntries(now: number, kind: string): { ts: number; what: string; trigger: string; impacts?: string[]; triggerType: string }[] {

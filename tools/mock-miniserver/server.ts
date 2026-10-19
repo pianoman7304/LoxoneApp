@@ -345,7 +345,7 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
         const ct = Buffer.from(decodeURIComponent(parts[3]), 'base64');
         const d = crypto.createDecipheriv('aes-256-cbc', c.aes.key, c.aes.iv);
         d.setAutoPadding(false);
-        let plain = Buffer.concat([d.update(ct), d.final()]).toString('utf8').replace(/\u0000+$/, '');
+        const plain = Buffer.concat([d.update(ct), d.final()]).toString('utf8').replace(/\0+$/, '');
         const p = plain.split('/');
         let inner: string;
         if (p[0] === 'salt') { inner = p.slice(2).join('/'); c.lastSalt = p[1]; }
@@ -483,6 +483,22 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
     const url = decodeURIComponent((req.url ?? '/').split('?')[0]);
     const send = (body: string, type = 'application/json') => { res.writeHead(200, { 'content-type': type }); res.end(body); };
     const ll = (control: string, value: unknown) => send(JSON.stringify({ LL: { control, value, Code: '200' } }));
+    // test hooks (used by Playwright): /__mock/kick?code=1006, /__mock/set?name=Licht%20Wohnzimmer&state=activeMoods&v=[2]
+    if (url.startsWith('/__mock/')) {
+      const q = new URL(req.url ?? '/', 'http://x').searchParams;
+      if (url === '/__mock/kick') { for (const c of clients) { const code = Number(q.get('code') ?? 1006); if (code === 1006) c.ws.terminate(); else c.ws.close(code, 'kick'); } return send('{"ok":true}'); }
+      if (url === '/__mock/mute') { keepaliveMuted = q.get('on') === '1'; return send('{"ok":true}'); }
+      if (url === '/__mock/set') {
+        const ctrl = Object.values(controls).find((c) => c.name === q.get('name'));
+        if (!ctrl) { res.writeHead(404); res.end('no such control'); return; }
+        const u = fixture.stateOf(ctrl.uuidAction, q.get('state') ?? '');
+        const raw = q.get('v') ?? '';
+        setState(u, states.get(u)?.kind === 'text' ? raw : Number(raw));
+        return send('{"ok":true}');
+      }
+      if (url === '/__mock/commands') return send(JSON.stringify(commandLog));
+      res.writeHead(404); res.end('not found'); return;
+    }
     if (url === '/jdev/cfg/api') return ll('dev/cfg/api', JSON.stringify({ snr: '50:4F:94:AA:BB:CC', version: '15.0.1.1', hasEventSlots: true }));
     if (url === '/jdev/sys/getPublicKey') return ll('dev/sys/getPublicKey', publicKeyPem);
     if (url === '/data/LoxAPP3.json') return send(JSON.stringify(structure));

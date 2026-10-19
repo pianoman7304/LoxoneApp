@@ -171,7 +171,7 @@ export function rsaPkcs1Encrypt(key: RsaPublicKey, message: Uint8Array, rnd: (n:
   const em = new Uint8Array(k);
   em[1] = 0x02;
   const psLen = k - message.length - 3;
-  let ps = rnd(psLen);
+  const ps = rnd(psLen);
   for (let i = 0; i < psLen; i++) {
     while (ps[i] === 0) ps[i] = rnd(1)[0];
   }

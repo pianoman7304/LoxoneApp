@@ -1,0 +1,34 @@
+import { useMemo } from 'react';
+import { type ControlSummary, describeControl } from '../lib/loxone/controls';
+import { type RoomSummary, roomSummary } from '../lib/loxone/summary';
+import type { LoxControl, StructureModel } from '../lib/loxone/structure';
+import { useApp } from './appStore';
+import { makeReader, stateUuidsOf } from './reader';
+import { useStateVersion } from './stateStore';
+
+export function useModel(): StructureModel | null { return useApp((s) => s.model); }
+
+export function useControlSummary(control: LoxControl): ControlSummary {
+  const model = useApp((s) => s.model)!;
+  const uuids = useMemo(() => stateUuidsOf([control]), [control]);
+  const v = useStateVersion(uuids);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => describeControl(control, makeReader(model)), [control, model, v]);
+}
+
+export function useRoomSummary(roomUuid: string): RoomSummary {
+  const model = useApp((s) => s.model)!;
+  const uuids = useMemo(() => stateUuidsOf(model.controlsInRoom(roomUuid)), [model, roomUuid]);
+  const v = useStateVersion(uuids);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => roomSummary(model, roomUuid, makeReader(model)), [model, roomUuid, v]);
+}
+
+/** Re-evaluate `fn` whenever any state of `controls` changes. */
+export function useDerived<T>(controls: LoxControl[], fn: (read: ReturnType<typeof makeReader>) => T): T {
+  const model = useApp((s) => s.model)!;
+  const uuids = useMemo(() => stateUuidsOf(controls), [controls]);
+  const v = useStateVersion(uuids);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => fn(makeReader(model)), [model, controls, v]);
+}
