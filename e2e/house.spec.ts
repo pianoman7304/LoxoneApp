@@ -6,6 +6,8 @@ import { gotoTab, loginDemo, mockGet, mockSet } from './helpers';
 const room = (page: Page, id: string) => page.locator(`[data-room="${id}"]`);
 async function tapRoom(page: Page, id: string) {
   await page.waitForFunction(() => (window as any).__house?.ready);
+  await page.evaluate((rid) => document.querySelector(`[data-room="${rid}"]`)?.scrollIntoView({ block: 'center' }), id); // keep it clear of the fixed tab bar
+  await page.waitForTimeout(100);
   const p = await page.evaluate((rid) => (window as any).__house?.project(rid), id);
   expect(p, `${id} visible`).toBeTruthy();
   await page.mouse.click(p.x, p.y);

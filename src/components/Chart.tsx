@@ -54,7 +54,7 @@ export function Chart({ series, format, height = 180, color = 'chart-1', onScrub
       padding: [8, 8, 0, 0],
       legend: { show: false },
       cursor: { drag: { x: false, y: false, setScale: false }, points: { size: 9, fill: stroke, stroke: css('--surface'), width: 2 }, y: false },
-      scales: { x: { time: true }, y: { range: (_u, min, max) => {
+      scales: { x: { time: true, range: (_u, min, max) => (max - min < 600 ? [max - 3600, max] : [min, max]) }, y: { range: (_u, min, max) => {
         if (series.bars) return [0, Math.max(max, 1e-9) * 1.1];
         const pad = (max - min || Math.abs(max) || 1) * 0.15;
         return [min - pad, max + pad];
