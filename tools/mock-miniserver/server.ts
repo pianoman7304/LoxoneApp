@@ -299,8 +299,29 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
         return 200;
       }
       case 'IRoomControllerV2': {
-        if (v === 'setcomforttemperature') { const t = parseFloat(args[0]); setState(st(c, 'comfortTemperature'), t); setState(st(c, 'tempTarget'), t); }
-        else if (v === 'setmanualtemperature') setState(st(c, 'tempTarget'), parseFloat(args[0]));
+        // Semantics per Structure File V17 (IRC v2). tempTarget follows the active mode.
+        const comfort = st(c, 'comfortTemperature'), off = st(c, 'comfortTemperatureOffset'), mode = st(c, 'activeMode'), tgt = st(c, 'tempTarget');
+        const entries = st(c, 'overrideEntries');
+        const syncTarget = () => { if (num(mode) === 1) setState(tgt, Math.round((num(comfort) + num(off)) * 10) / 10); };
+        if (v === 'setcomfortmodetemp') {
+          // temporary: only the offset changes; the schedule/comfort setpoint stays
+          const t = parseFloat(args[0]);
+          if (!Number.isFinite(t)) return 400;
+          setState(off, Math.round((t - num(comfort)) * 10) / 10); syncTarget();
+        } else if (v === 'setcomforttemperature') {
+          // permanent rewrite of the comfort setpoint (the app must never send this)
+          const t = parseFloat(args[0]);
+          if (!Number.isFinite(t)) return 400;
+          setState(comfort, t); setState(off, 0); syncTarget();
+        } else if (v === 'override') {
+          const m = parseInt(args[0], 10);
+          if (![0, 1, 2, 3].includes(m)) return 400;
+          setState(mode, m);
+          setState(entries, JSON.stringify([{ start: nowSec() - LOX_EPOCH, end: 0, reason: m === 1 ? 3 : m === 0 ? 4 : 5, level: -1, severity: -1, source: null, isTimer: true }]));
+          if (m === 1) syncTarget(); else if (m === 0) setState(tgt, num(comfort) - 3.5); else if (m === 3 && args[2]) setState(tgt, parseFloat(args[2]));
+        } else if (v === 'stopoverride') {
+          setState(entries, '[]'); setState(mode, 1); syncTarget();
+        } else if (v === 'setmanualtemperature') setState(tgt, parseFloat(args[0]));
         else if (v === 'setoperatingmode') setState(st(c, 'operatingMode'), parseInt(args[0], 10));
         else return 404;
         return 200;
@@ -496,6 +517,7 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
         setState(u, states.get(u)?.kind === 'text' ? raw : Number(raw));
         return send('{"ok":true}');
       }
+      if (url === '/__mock/latency') { o.latencyMs = Number(q.get('ms') ?? 0); return send('{"ok":true}'); }
       if (url === '/__mock/commands') return send(JSON.stringify(commandLog));
       res.writeHead(404); res.end('not found'); return;
     }

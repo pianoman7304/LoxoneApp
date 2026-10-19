@@ -98,7 +98,7 @@ export function buildFixture(): Fixture {
 
   const climateRooms: [string, number][] = [['Wohnzimmer', 21.5], ['Küche', 21.0], ['Esszimmer', 21.0], ['Büro', 22.0], ['Schlafzimmer', 18.5], ['Kinderzimmer 1', 20.5], ['Kinderzimmer 2', 20.5], ['Bad OG', 23.0], ['Eingang', 19.5], ['Ankleide', 19.0]];
   for (const [r, t] of climateRooms) {
-    add({ name: `Raumregler ${r}`, type: 'IRoomControllerV2', room: roomIds[r], cat: catIds['Klima'], details: { format: '%.1f°', timeBase: 0 }, states: { tempActual: state('num', t - 0.4), tempTarget: state('num', t), comfortTemperature: state('num', t), activeMode: state('num', 1), operatingMode: state('num', 0), openWindow: state('num', 0), overrideReason: state('num', 0) } });
+    add({ name: `Raumregler ${r}`, type: 'IRoomControllerV2', room: roomIds[r], cat: catIds['Klima'], details: { format: '%.1f°', timeBase: 0 }, states: { tempActual: state('num', t - 0.4), tempTarget: state('num', t), comfortTemperature: state('num', t), comfortTemperatureOffset: state('num', 0), activeMode: state('num', 1), operatingMode: state('num', 0), openWindow: state('num', 0), overrideReason: state('num', 0), overrideEntries: state('text', '[]'), prepareState: state('num', 0) } });
   }
 
   const sensorRooms = ['Keller', 'Technik', 'Wohnzimmer', 'Küche', 'Büro', 'Schlafzimmer', 'Kinderzimmer 1', 'Kinderzimmer 2', 'Bad OG', 'Terrasse'];

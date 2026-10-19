@@ -225,3 +225,11 @@ input[type='range'] { width: 100%; height: var(--tap); accent-color: var(--accen
 .house-stage h2 { color: var(--text); margin-bottom: var(--s-2); }
 .floor-peel { display: flex; flex-direction: column; gap: var(--s-2); max-width: 260px; margin: var(--s-4) auto 0; }
 .row .meta { white-space: nowrap; } .row .title { overflow-wrap: anywhere; } .hide-sm { display: contents; }
+
+/* ---------- command feedback (P0-2) + tap semantics (P0-3) ---------- */
+.card-icon { position: relative; }
+.card-icon .ring { position: absolute; inset: -3px; border-radius: 14px; border: 2px solid transparent; border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
+.card[data-pending='true'] .card-main { cursor: progress; }
+.card[data-pending='true'] .card-value { opacity: 0.6; }
+.chevron { pointer-events: none; }
+.card[data-nav='true'] .card-main { padding-right: calc(var(--s-4) + 12px); }

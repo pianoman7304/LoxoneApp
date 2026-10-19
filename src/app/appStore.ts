@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { ConnectionState } from '../lib/loxone/session';
 import type { StoredAuth } from '../lib/loxone/session';
+import { DEFAULT_MINISERVER_TZ } from '../lib/loxone/tz';
 import type { FloorId } from '../lib/loxone/floors';
 import type { StructureModel } from '../lib/loxone/structure';
 
@@ -11,11 +12,13 @@ export interface Settings {
   pinnedRooms: string[] | null;
   floorOverrides: Record<string, FloorId>;
   theme: 'system' | 'light' | 'dark';
+  /** IANA zone of the Miniserver's clock (V1 statistics, local-midnight boundaries, override timers) */
+  miniserverTz: string;
 }
 export interface Toast { id: number; text: string; kind: 'info' | 'error' | 'success' }
 export interface BridgeDefaults { host: string; port: number; tls: boolean; user: string; serial: string; readOnly: boolean; mock: boolean }
 
-export const defaultSettings: Settings = { readOnly: false, favourites: null, pinnedRooms: null, floorOverrides: {}, theme: 'system' };
+export const defaultSettings: Settings = { readOnly: false, favourites: null, pinnedRooms: null, floorOverrides: {}, theme: 'system', miniserverTz: DEFAULT_MINISERVER_TZ };
 
 function load<T>(key: string, fallback: T): T {
   try { const s = localStorage.getItem(key); return s ? { ...fallback, ...JSON.parse(s) } : fallback; } catch { return fallback; }

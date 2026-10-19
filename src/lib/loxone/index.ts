@@ -14,3 +14,5 @@ export * from './cloud';
 export * from './session';
 export * from './controls';
 export * from './summary';
+export * from './irc';
+export * from './tz';

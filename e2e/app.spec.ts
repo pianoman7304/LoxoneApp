@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { card, gotoTab, loginDemo, mockGet, mockSet } from './helpers';
+import { card, gotoTab, loginDemo, mockGet, mockSet, openDevice } from './helpers';
 
 test.beforeEach(async () => {
   await mockSet('Licht Wohnzimmer', 'activeMoods', '[778]');
@@ -144,4 +144,62 @@ test('app starts instantly from cache and shows stale data while reconnecting', 
   await page.waitForTimeout(6000); // snapshot throttle (5 s)
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Bramasole Maienfeld' })).toBeVisible({ timeout: 20_000 });
+});
+
+test.describe('command semantics (P0-1, P0-2, P0-3)', () => {
+  test('thermostat +/- sends a temporary setComfortModeTemp from the comfort setpoint, never the permanent one', async ({ page }) => {
+    for (const [st, v] of [['comfortTemperature', 21.5], ['comfortTemperatureOffset', 0], ['activeMode', 0], ['tempTarget', 17], ['overrideEntries', '[]']] as const) await mockSet('Raumregler Wohnzimmer', st, v);
+    await loginDemo(page);
+    await openDevice(page, 'Raumregler Wohnzimmer');
+    await expect(page.getByTestId('target-temp')).toHaveText('21.5°');
+    await expect(page.getByTestId('irc-mode')).toHaveText('Economy');
+    await page.getByTestId('irc-plus').click();
+    await expect(page.getByTestId('target-temp')).toHaveText('22.0°');
+    const log: string[] = await mockGet('/__mock/commands');
+    expect(log.some((l) => l.endsWith('/setComfortModeTemp/22.0'))).toBeTruthy();
+    expect(log.some((l) => /setComfortTemperature/i.test(l))).toBeFalsy();
+    await expect(page.getByTestId('irc-note')).toContainText('until the end of the comfort period');
+    await page.getByTestId('irc-comfort-2h').click();
+    await expect(page.getByTestId('irc-stop-override')).toBeVisible();
+    await page.getByTestId('irc-stop-override').click();
+    await expect(page.getByTestId('irc-stop-override')).toHaveCount(0);
+    const log2: string[] = await mockGet('/__mock/commands');
+    expect(log2.some((l) => /\/override\/1\/\d+$/.test(l))).toBeTruthy();
+    expect(log2.some((l) => l.endsWith('/stopOverride'))).toBeTruthy();
+    for (const [st, v] of [['comfortTemperatureOffset', 0], ['activeMode', 1], ['tempTarget', 21.5]] as const) await mockSet('Raumregler Wohnzimmer', st, v);
+  });
+
+  test('only toggle controls toggle on tap; blinds open their detail without moving', async ({ page }) => {
+    await loginDemo(page);
+    await page.goto('/rooms');
+    await page.getByTestId('floor-EG').getByText('Wohnzimmer').click();
+    const blind = card(page, 'Beschattung Süd');
+    await expect(blind).toHaveAttribute('data-nav', 'true');
+    await expect(blind.locator('.chevron')).toBeVisible();
+    await expect(card(page, 'Licht Wohnzimmer').locator('.chevron')).toHaveCount(0);
+    const before: string[] = await mockGet('/__mock/commands');
+    await blind.locator('.card-main').click();
+    await expect(page).toHaveURL(/\/device\//);
+    await expect(page.getByRole('heading', { name: 'Beschattung Süd', level: 1 })).toBeVisible();
+    const after: string[] = await mockGet('/__mock/commands');
+    const writes = (l: string[]) => l.filter((x) => !/gethistory|getStatistic|binstatisticdata/.test(x));
+    expect(writes(after).length).toBe(writes(before).length);
+  });
+
+  test('a second tap while a command is pending is ignored (no double toggle)', async ({ page }) => {
+    await loginDemo(page);
+    const c = card(page, 'Licht Wohnzimmer');
+    await expect(c.getByTestId('card-value')).toHaveText('Off');
+    const before: string[] = await mockGet('/__mock/commands');
+    await mockGet('/__mock/latency?ms=1200');
+    try {
+      await c.locator('.card-main').click();
+      await expect(c).toHaveAttribute('data-pending', 'true');
+      await c.locator('.card-main').click({ force: true });
+      await expect(c.getByTestId('card-value')).toHaveText('Hell', { timeout: 8000 });
+      await expect(c).not.toHaveAttribute('data-pending', 'true');
+    } finally { await mockGet('/__mock/latency?ms=0'); }
+    const after: string[] = await mockGet('/__mock/commands');
+    expect(after.slice(before.length).filter((l) => l.includes('changeTo')).length).toBe(1);
+  });
 });

@@ -11,6 +11,8 @@ import { type KV, createKV } from './kv';
 import { stateStore } from './stateStore';
 import { StatsRepository } from './stats/repository';
 import { SampleCollector } from './stats/collector';
+import { pending as pendingStore } from './pending';
+import { stateUuidsOf } from './reader';
 
 /**
  * Owns the Miniserver session and wires it into the stores:
@@ -28,6 +30,15 @@ class ConnectionManager {
   private bound = false;
   /** profile of a password login that has not succeeded yet (not exposed to the UI until it does) */
   private pendingProfile: Profile | null = null;
+
+  constructor() {
+    stateStore.onChange((uuid) => pendingStore.notifyState(uuid));
+    pendingStore.onTimeout = (uuid, acked) => {
+      if (acked) return; // acknowledged, simply no state change (e.g. already in that position)
+      const name = useApp.getState().model?.controls.get(uuid)?.name;
+      useApp.getState().toast(`${name ?? 'Device'}: no response from the Miniserver`, 'error');
+    };
+  }
 
   get currentSession(): MiniserverSession | null { return this.session; }
   get transportName(): string { return this.transport.name; }
@@ -162,16 +173,25 @@ class ConnectionManager {
     await this.kv.set(`snapshot|${p.host}|${p.user}`, { at: Date.now(), values: stateStore.entries() });
   }
 
-  /** Send a control command. State events from the Miniserver are the source of truth (no optimistic update). */
-  async send(control: LoxControl, command: string): Promise<boolean> {
+  /**
+   * Send a control command. State events from the Miniserver are the source of truth (no optimistic
+   * update). The control is marked pending until a state event arrives, the send fails, or 4 s pass
+   * (see pending.ts). With `guard`, a second send while pending is ignored (card taps).
+   */
+  async send(control: LoxControl, command: string, opts: { guard?: boolean } = {}): Promise<boolean> {
     const s = this.session;
     const app = useApp.getState();
+    const uuid = control.uuidAction;
+    if (opts.guard && pendingStore.isPending(uuid)) return false;
     if (!s || s.connection.phase === 'offline' || s.connection.phase === 'connecting') { app.toast('Not connected', 'error'); return false; }
+    pendingStore.begin(uuid, stateUuidsOf([control]));
     try {
-      const r = await s.sendControl(control.uuidAction, command);
-      if (r.code !== 200) { app.toast(`${control.name}: command failed (${r.code})`, 'error'); return false; }
+      const r = await s.sendControl(uuid, command);
+      if (r.code !== 200) { pendingStore.fail(uuid); app.toast(`${control.name}: command failed (${r.code})`, 'error'); return false; }
+      pendingStore.ack(uuid);
       return true;
     } catch (e) {
+      pendingStore.fail(uuid);
       if (e instanceof ReadOnlyError) app.toast('Read-only mode is on – commands are disabled', 'info');
       else app.toast(`${control.name}: ${(e as Error).message}`, 'error');
       return false;

@@ -28,7 +28,7 @@ export interface ControlSummary {
   active: boolean;
   /** semantic tone for the card accent */
   tone: 'neutral' | 'on' | 'warn' | 'alert' | 'moving';
-  /** what a tap on the card does; null = opens the detail instead */
+  /** what a tap on the card does; null = opens the detail instead. Only lights, switches, dimmers and pushbuttons have one (P0-3). */
   tap: { command: string; label: string } | null;
   sensor?: SensorKind;
   value?: number;
@@ -96,8 +96,7 @@ export function describeControl(c: LoxControl, r: StateReader): ControlSummary {
       const closed = Math.round(pos * 100);
       const primary = moving ? (up ? 'Opening…' : 'Closing…') : closed <= 2 ? 'Open' : closed >= 98 ? 'Closed' : `${closed}% closed`;
       return { ...base, icon: 'blinds', active: closed > 2, tone: moving ? 'moving' : 'neutral', primary, value: pos,
-        secondary: (r.num(c, 'autoActive') ?? 0) > 0 ? 'Auto' : undefined,
-        tap: moving ? { command: Commands.blindStop, label: 'Stop' } : { command: pos > 0.5 ? Commands.blindUp : Commands.blindDown, label: pos > 0.5 ? 'Open' : 'Close' } };
+        secondary: (r.num(c, 'autoActive') ?? 0) > 0 ? 'Auto' : undefined };
     }
     case 'Window': {
       const pos = r.num(c, 'position') ?? 0;

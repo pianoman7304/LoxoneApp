@@ -33,3 +33,11 @@ export async function gotoTab(page: Page, name: string): Promise<void> {
 }
 
 export function isPhone(page: Page): boolean { return (page.viewportSize()?.width ?? 1000) < 900; }
+
+/** Open a device page through search (works on phone and desktop). */
+export async function openDevice(page: Page, name: string): Promise<void> {
+  await page.goto('/search');
+  await page.getByTestId('search-input').fill(name);
+  await page.getByTestId('search-result').first().click();
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+}

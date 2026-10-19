@@ -14,6 +14,8 @@ import type { RangeKey } from '../app/stats/repository';
 import { Commands } from '../lib/loxone/commands';
 import { activeMoodIds, moodsOf } from '../lib/loxone/controls';
 import { formatValue } from '../lib/loxone/format';
+import { comfortStepCommand, ircView } from '../lib/loxone/irc';
+import { unixToLoxLocal } from '../lib/loxone/tz';
 import { describeStatistics } from '../lib/loxone/statistics';
 import type { LoxControl } from '../lib/loxone/structure';
 import { makeReader } from '../app/reader';
@@ -126,22 +128,48 @@ function Controls({ control }: { control: LoxControl }) {
           {confirm && <Confirm title={confirm === 'arm' ? 'Arm the alarm?' : 'Disarm the alarm?'} body="Armed or disarmed state is sent to the Miniserver immediately." confirmLabel={confirm === 'arm' ? 'Arm' : 'Disarm'} danger={confirm === 'disarm'} onCancel={() => setConfirm(null)} onConfirm={() => { send(control, confirm === 'arm' ? 'on' : 'off'); setConfirm(null); }} />}
         </div>
       );
-    case 'IRoomControllerV2': {
-      const tgt = r.num(control, 'tempTarget') ?? 21;
-      const f = control.details?.format ?? '%.1f°';
-      return (
-        <div className="panel">
-          <h3>Target temperature</h3>
-          <div className="btn-row" style={{ alignItems: 'center', flexWrap: 'nowrap' }}>
-            <button className="btn" aria-label="Lower target by 0.5" onClick={() => send(control, Commands.setComfortTemp(tgt - 0.5))}><Icon name="minus" /></button>
-            <div className="num" style={{ flex: 2, textAlign: 'center', fontSize: 'var(--fs-2xl)', fontWeight: 700 }} data-testid="target-temp">{formatValue(tgt, f).text}</div>
-            <button className="btn" aria-label="Raise target by 0.5" onClick={() => send(control, Commands.setComfortTemp(tgt + 0.5))}><Icon name="plus" /></button>
-          </div>
-        </div>
-      );
-    }
+    case 'IRoomControllerV2': return <ThermostatPanel control={control} />;
     default: return null;
   }
+}
+
+function ThermostatPanel({ control }: { control: LoxControl }) {
+  const model = useApp((s) => s.model)!;
+  const tz = useApp((s) => s.settings.miniserverTz);
+  const v = ircView(control, makeReader(model));
+  const f = control.details?.format ?? '%.1f°';
+  const up = comfortStepCommand(v, 1), down = comfortStepCommand(v, -1);
+  const fmt = (x: number | undefined) => formatValue(x, f).text;
+  const adjusted = Math.abs(v.offset) > 0.001;
+  return (
+    <>
+      <div className="panel" data-testid="thermostat">
+        <h3>Comfort temperature</h3>
+        <div className="btn-row" style={{ alignItems: 'center', flexWrap: 'nowrap' }}>
+          <button className="btn" aria-label="Lower comfort temperature by 0.5" disabled={!down} onClick={() => down && send(control, down)} data-testid="irc-minus"><Icon name="minus" /></button>
+          <div className="num" style={{ flex: 2, textAlign: 'center', fontSize: 'var(--fs-2xl)', fontWeight: 700 }} data-testid="target-temp">{fmt(v.comfortEffective)}</div>
+          <button className="btn" aria-label="Raise comfort temperature by 0.5" disabled={!up} onClick={() => up && send(control, up)} data-testid="irc-plus"><Icon name="plus" /></button>
+        </div>
+        <p className="note" style={{ marginTop: 'var(--s-3)' }} data-testid="irc-note">
+          {adjusted ? `Adjusted by ${v.offset > 0 ? '+' : ''}${v.offset.toFixed(1)}° until the end of the comfort period. ` : 'Changes apply until the end of the comfort period. '}
+          The schedule is not modified.
+        </p>
+        <div className="kv" style={{ marginTop: 'var(--s-3)' }}>
+          <dt>Mode</dt><dd data-testid="irc-mode">{v.modeLabel}</dd>
+          <dt>Current target</dt><dd>{fmt(v.target)}</dd>
+          {v.prepare && <><dt>Status</dt><dd>{v.prepare === 'heating' ? 'Heating up' : 'Cooling down'}</dd></>}
+          {v.openWindow && <><dt>Window</dt><dd>Open: heating paused</dd></>}
+        </div>
+      </div>
+      <div className="panel">
+        <h3>Timer</h3>
+        <div className="btn-row">
+          <button className="btn" onClick={() => send(control, Commands.override(1, unixToLoxLocal(Date.now() / 1000 + 2 * 3600, tz)))} data-testid="irc-comfort-2h">Comfort for 2 h</button>
+          {v.timerActive && <button className="btn" onClick={() => send(control, Commands.stopOverride)} data-testid="irc-stop-override">Stop override</button>}
+        </div>
+      </div>
+    </>
+  );
 }
 
 function StatesTable({ control }: { control: LoxControl }) {
