@@ -69,3 +69,16 @@ In the native app, enter host/user/password on the login screen. Only the token 
 
 ### iOS simulator build note
 With Xcode 27.1 (only the iOS 27.0 simulator runtime installed) `tauri ios build` aborts with "Xcode Simulator SDK 27.1 is not installed" even though the SDK exists. Workaround used to verify the build: `cargo build --target aarch64-apple-ios-sim` in `src-tauri`, copy `target/aarch64-apple-ios-sim/debug/libloxone_app_lib.a` to `src-tauri/gen/apple/Externals/arm64/debug/libapp.a`, copy `dist/*` into `src-tauri/gen/apple/assets`, then `xcodebuild -project src-tauri/gen/apple/loxone-app.xcodeproj -scheme loxone-app_iOS -configuration debug -sdk iphonesimulator -arch arm64 CODE_SIGNING_ALLOWED=NO build` with the "Build Rust Code" phase temporarily set to `exit 0`. Installing the matching simulator runtime (Xcode > Settings > Components) should make `npm run ios:build:sim` work directly.
+
+## Testing on your phone (LAN)
+
+`npm run dev:lan` starts the mock, the bridge and Vite over HTTPS on all interfaces (Web Crypto needs a secure context).
+It needs a self-signed cert in `.certs/` (gitignored):
+
+```bash
+mkdir -p .certs && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=Loxone Home dev" \
+  -addext "subjectAltName=IP:$(ipconfig getifaddr en0),DNS:localhost" -keyout .certs/dev-key.pem -out .certs/dev-cert.pem
+```
+
+Open `https://<mac-ip>:5173` on the phone (same Wi-Fi) and accept the certificate warning. The bridge only accepts
+the LAN origins passed in `BRIDGE_ORIGINS`. With `LOX_HOST` in `.env.local` it bridges to the real Miniserver (read-only by default).

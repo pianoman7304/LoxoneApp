@@ -29,7 +29,8 @@
     "ios:build": "tauri ios build",
     "ios:build:sim": "tauri ios build --debug --target aarch64-sim",
     "ios:open": "tauri ios dev --open",
-    "icons": "tauri icon app-icon.png"
+    "icons": "tauri icon app-icon.png",
+    "dev:lan": "DEV_LAN=1 BRIDGE_ORIGINS=https://$(ipconfig getifaddr en0):5173,https://$(scutil --get LocalHostName).local:5173 tsx scripts/dev-all.ts"
   },
   "dependencies": {
     "@react-three/drei": "10.7.9",
