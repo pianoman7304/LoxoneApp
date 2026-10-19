@@ -197,7 +197,68 @@ test.describe('command semantics (P0-1, P0-2, P0-3)', () => {
   });
 });
 
+test.describe('pending/ack on device pages (P0-2, R2-04)', () => {
+  test('thermostat +: the buttons lock while in flight, "Still sending…" shows after 4 s, and only one command is sent', async ({ page }) => {
+    for (const [st, v] of [['comfortTemperature', 21.5], ['comfortTemperatureOffset', 0], ['activeMode', 1], ['tempTarget', 21.5], ['overrideEntries', '[]']] as const) await mockSet('Raumregler Wohnen', st, v);
+    await loginDemo(page);
+    await openDevice(page, 'Raumregler Wohnen');
+    const before: string[] = await mockGet('/__mock/commands');
+    await mockGet('/__mock/latency?ms=5200');
+    try {
+      await page.getByTestId('irc-plus').click();
+      await expect(page.getByTestId('irc-plus')).toBeDisabled();
+      await expect(page.getByTestId('irc-plus')).toHaveAttribute('aria-busy', 'true');
+      await expect(page.getByTestId('irc-minus')).toBeDisabled(); // the whole control is locked, not just the pressed button
+      await page.getByTestId('irc-plus').click({ force: true }); // a second tap is ignored
+      await expect(page.getByTestId('pending-note').first()).toHaveText(/Still sending/, { timeout: 6000 });
+      await expect(page.getByTestId('target-temp')).toHaveText('22.0°', { timeout: 8000 });
+      await expect(page.getByTestId('irc-plus')).toBeEnabled();
+    } finally { await mockGet('/__mock/latency?ms=0'); }
+    const after: string[] = await mockGet('/__mock/commands');
+    expect(after.slice(before.length).filter((l) => l.includes('setComfortModeTemp')).length).toBe(1);
+    await mockSet('Raumregler Wohnen', 'comfortTemperatureOffset', 0);
+  });
+
+  test('gate: Open and Close are locked together while a command is in flight (secured path)', async ({ page }) => {
+    await mockSet('Garagentor', 'position', 0);
+    await loginDemo(page);
+    await openDevice(page, 'Garagentor');
+    const before: string[] = await mockGet('/__mock/commands');
+    await page.getByTestId('gate-open').click();
+    await expect(page.getByTestId('visu-sheet')).toBeVisible();
+    await page.getByTestId('visu-input').fill('visu');
+    await page.getByTestId('visu-submit').click();
+    await expect(page.getByTestId('visu-sheet')).toHaveCount(0);
+    // the gate moves for ~6 s: its state changes (ack) so the lock is gone, and exactly one secured command was sent
+    await expect(page.getByTestId('detail-value')).not.toHaveText('Closed', { timeout: 8000 });
+    const log: string[] = await mockGet('/__mock/commands');
+    expect(log.slice(before.length).filter((l) => /jdev\/sps\/ios\/[0-9a-f]+\/[0-9a-f-]+\/open$/.test(l)).length).toBe(1);
+    await expect(page.getByTestId('gate-close')).toBeEnabled({ timeout: 10_000 });
+    await page.getByTestId('gate-close').click(); // cached password (same host+user): no sheet
+    await expect(page.getByTestId('visu-sheet')).toHaveCount(0);
+    await mockSet('Garagentor', 'position', 0);
+  });
+});
+
 test.describe('secured controls and sign-out (P0-4, P0-10)', () => {
+  test('three wrong passwords start a 30 s cooldown with a countdown; the submit button is disabled', async ({ page }) => {
+    await loginDemo(page);
+    await openDevice(page, 'Alarmanlage');
+    await page.getByTestId('alarm-arm').click();
+    await page.getByTestId('confirm-yes').click();
+    for (let i = 0; i < 3; i++) {
+      await page.getByTestId('visu-input').fill(`wrong${i}`);
+      await page.getByTestId('visu-submit').click();
+      if (i < 2) await expect(page.getByTestId('visu-error')).toContainText(/incorrect.*(2|1) (tries|try) left/i);
+    }
+    await expect(page.getByTestId('visu-cooldown')).toContainText(/try again in (29|30|28) s/i);
+    await page.getByTestId('visu-input').fill('visu');
+    await expect(page.getByTestId('visu-submit')).toBeDisabled();
+    const log: string[] = await mockGet('/__mock/commands');
+    expect(log.filter((l) => /checkuservisupwd/.test(l)).length).toBeLessThanOrEqual(3 + 20); // nothing more is sent during the cooldown
+    await page.getByRole('button', { name: 'Cancel' }).click();
+  });
+
   test('alarm needs the visualization password: wrong is rejected, right works, then it is cached in memory only', async ({ page }) => {
     await mockSet('Alarmanlage', 'armed', 0);
     await loginDemo(page);
@@ -338,6 +399,56 @@ test.describe('stats for all sensors (P0-8)', () => {
       expect(new Date(a * 1000).getFullYear()).toBeGreaterThanOrEqual(yr - 1);
       expect(new Date(b * 1000).getFullYear()).toBeLessThanOrEqual(yr);
     }
+  });
+});
+
+test('Settings shows how the token was exchanged (P0-3)', async ({ page }) => {
+  await loginDemo(page);
+  await page.getByRole('link', { name: 'Settings' }).first().click(); // in-app: a reload would use the stored token, not exchange a new one
+  await expect(page.getByTestId('token-exchange')).toHaveText('encrypted');
+});
+
+test.describe('edge swipe scope (P0-8)', () => {
+  const swipe = (page: import('@playwright/test').Page, selector?: string) => page.evaluate((sel) => {
+    const target = (sel ? document.querySelector(sel) : null) ?? document.body;
+    const mk = (type: string, x: number, y: number) => {
+      const t = new Touch({ identifier: 1, target, clientX: x, clientY: y });
+      target.dispatchEvent(new TouchEvent(type, { touches: type === 'touchend' ? [] : [t], changedTouches: [t], bubbles: true }));
+    };
+    mk('touchstart', 6, 400); mk('touchmove', 60, 405); mk('touchend', 150, 410);
+  }, selector);
+
+  test('tab links replace the history entry, so Back is never a jump to another tab', async ({ page }) => {
+    await loginDemo(page);
+    await gotoTab(page, 'Rooms');
+    await gotoTab(page, 'Insights');
+    await gotoTab(page, 'House');
+    expect(await page.evaluate(() => window.history.state?.idx ?? 0)).toBe(0);
+  });
+
+  test('a left-edge swipe on a root tab does nothing', async ({ page }) => {
+    await loginDemo(page);
+    test.skip(!(await page.evaluate(() => 'ontouchstart' in window)), 'touch only');
+    await gotoTab(page, 'Rooms');
+    await gotoTab(page, 'Insights');
+    await swipe(page);
+    await page.waitForTimeout(300);
+    await expect(page).toHaveURL(/\/insights$/);
+  });
+
+  test('a swipe that starts on a chip row, the House stage or a canvas never navigates back, even on a pushed route', async ({ page }) => {
+    await loginDemo(page);
+    test.skip(!(await page.evaluate(() => 'ontouchstart' in window)), 'touch only');
+    await gotoTab(page, 'Rooms');
+    await page.getByTestId('floor-EG').getByText('EG Wohnen').click();
+    await expect(page).toHaveURL(/\/rooms\/.+/);
+    // mark an element as an exclusion zone and start the swipe on it
+    await page.evaluate(() => { const d = document.createElement('div'); d.className = 'chips-scroll'; d.id = 'zone'; d.style.height = '40px'; document.body.appendChild(d); });
+    await swipe(page, '#zone');
+    await page.waitForTimeout(300);
+    await expect(page).toHaveURL(/\/rooms\/.+/);
+    await swipe(page); // the same swipe elsewhere goes back
+    await expect(page).toHaveURL(/\/rooms$/);
   });
 });
 

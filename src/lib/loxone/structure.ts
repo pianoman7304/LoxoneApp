@@ -59,7 +59,7 @@ export class StructureModel {
       }
     }
     for (const [subKey, sc] of Object.entries(c.subControls ?? {})) {
-      const sub = { ...sc, uuidAction: sc.uuidAction ?? subKey, room: sc.room ?? c.room, cat: sc.cat ?? c.cat };
+      const sub = { ...sc, uuidAction: sc.uuidAction ?? subKey, room: sc.room ?? c.room, cat: sc.cat ?? c.cat, isSecured: sc.isSecured ?? c.isSecured };
       c.subControls![subKey] = sub;
       this.addControl(sub, c);
     }

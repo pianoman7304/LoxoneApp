@@ -23,7 +23,7 @@ export function Shell() {
         <div className="brand"><span className="brand-mark"><Icon name="home" /></span>Loxone Home</div>
         <nav className="stack" aria-label="Sections">
           {TABS.map((t) => (
-            <NavLink key={t.to} to={t.to} end={t.end} className="side-link"><Icon name={t.icon} />{t.label}</NavLink>
+            <NavLink key={t.to} to={t.to} end={t.end} replace className="side-link"><Icon name={t.icon} />{t.label}</NavLink>
           ))}
         </nav>
         <div className="spacer" />
@@ -35,7 +35,7 @@ export function Shell() {
       </main>
       <nav className="tabbar" aria-label="Sections">
         {TABS.map((t) => (
-          <NavLink key={t.to} to={t.to} end={t.end} className="tab" aria-label={t.label}><Icon name={t.icon} /><span>{t.label}</span></NavLink>
+          <NavLink key={t.to} to={t.to} end={t.end} replace className="tab" aria-label={t.label}><Icon name={t.icon} /><span>{t.label}</span></NavLink>
         ))}
       </nav>
       <EdgeSwipeBack />

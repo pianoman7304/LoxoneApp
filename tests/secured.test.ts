@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startMock, type MockServer } from '../tools/mock-miniserver/server';
 import { NodeTransport } from '../tools/shared/nodeTransport';
 import { MiniserverSession, StructureModel, VisuPasswordError, ReadOnlyError, computeVisuHash, isCommandAllowed } from '../src/lib/loxone';
@@ -120,7 +120,6 @@ describe('token lifecycle and fenc', () => {
 
   for (const mode of ['body', 'envelope'] as const) {
     it(`getjwt/refreshjwt use fenc and the encrypted response is read (${mode})`, async () => {
-      MiniserverSession.fencUnsupported = false;
       const mock = await startMock({ port: 0, tick: false, fencMode: mode });
       const s = new MiniserverSession({ transport: new NodeTransport(), target: { host: '127.0.0.1', port: mock.port, tls: false }, user: 'demo', password: 'demo', readOnly: true });
       let tok: string | undefined; s.on('auth', (x) => { tok = x.token; });
@@ -129,20 +128,89 @@ describe('token lifecycle and fenc', () => {
       expect(mock.encLog).toContain('fenc:jdev/sys/getjwt');
       await s.refreshToken();
       expect(mock.encLog).toContain('fenc:jdev/sys/refreshjwt');
-      expect(MiniserverSession.fencUnsupported).toBe(false);
+      expect(s.tokenExchange).toBe('encrypted');
+      expect(s.connection.tokenExchange).toBe('encrypted');
       s.stop(); await mock.close();
     });
   }
 
-  it('falls back to plain enc when fenc responses never arrive', async () => {
-    MiniserverSession.fencUnsupported = false;
+  it('P0-3: a fenc reply that never arrives is NOT a reason to downgrade: no plain enc getjwt is sent, login fails', async () => {
     const mock = await startMock({ port: 0, tick: false, fencMode: 'silent' });
-    const s = new MiniserverSession({ transport: new NodeTransport(), target: { host: '127.0.0.1', port: mock.port, tls: false }, user: 'demo', password: 'demo', readOnly: true, requestTimeoutMs: 700 });
-    s.start(); await waitFor(() => s.connection.phase === 'connected', 12_000);
-    expect(MiniserverSession.fencUnsupported).toBe(true);
-    expect(mock.encLog).toContain('enc:jdev/sys/getjwt');
+    const s = new MiniserverSession({ transport: new NodeTransport(), target: { host: '127.0.0.1', port: mock.port, tls: false }, user: 'demo', password: 'demo', readOnly: true, requestTimeoutMs: 600, autoReconnect: false });
+    s.start(); await waitFor(() => s.connection.phase === 'offline', 8000);
+    expect(mock.encLog).toContain('fenc:jdev/sys/getjwt');
+    expect(mock.encLog).not.toContain('enc:jdev/sys/getjwt');
+    expect(s.tokenExchange).not.toBe('not-encrypted');
     s.stop(); await mock.close();
-    MiniserverSession.fencUnsupported = false;
+  });
+
+  it('P0-3: an explicit error reply to the fenc command falls back to enc, for this session only, and says so', async () => {
+    const mock = await startMock({ port: 0, tick: false, fencMode: 'unsupported' });
+    const tgt = { host: '127.0.0.1', port: mock.port, tls: false };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const a = new MiniserverSession({ transport: new NodeTransport(), target: tgt, user: 'demo', password: 'demo', readOnly: true });
+    a.start(); await waitFor(() => a.connection.phase === 'connected');
+    expect(mock.encLog).toContain('fenc-refused');
+    expect(mock.encLog).toContain('enc:jdev/sys/getjwt');
+    expect(a.tokenExchange).toBe('not-encrypted');
+    expect(warn).toHaveBeenCalled();
+    a.stop();
+    // a new session (even for the same host) tries fenc again: the downgrade is not sticky
+    const before = mock.encLog.filter((e) => e === 'fenc-refused').length;
+    const b = new MiniserverSession({ transport: new NodeTransport(), target: tgt, user: 'demo', password: 'demo', readOnly: true });
+    b.start(); await waitFor(() => b.connection.phase === 'connected');
+    expect(mock.encLog.filter((e) => e === 'fenc-refused').length).toBe(before + 1);
+    b.stop(); warn.mockRestore(); await mock.close();
+  });
+
+  it('P0-3: a refused refreshjwt never flips the session to plain enc', async () => {
+    const mock = await startMock({ port: 0, tick: false, fencMode: 'unsupported-refresh' });
+    const s = new MiniserverSession({ transport: new NodeTransport(), target: { host: '127.0.0.1', port: mock.port, tls: false }, user: 'demo', password: 'demo', readOnly: true });
+    s.start(); await waitFor(() => s.connection.phase === 'connected');
+    expect(s.tokenExchange).toBe('encrypted');
+    await s.refreshToken();
+    expect(mock.encLog).toContain('fenc-refused');
+    expect(mock.encLog).not.toContain('enc:jdev/sys/refreshjwt');
+    expect(s.tokenExchange).toBe('encrypted');
+    await s.refreshToken();
+    expect(mock.encLog.filter((e) => e === 'fenc-refused').length).toBe(2); // still tries fenc, never plain
+    s.stop(); await mock.close();
+  });
+});
+
+describe('P0-4: wrong visualization password is 401 or 500; other codes are shown verbatim', () => {
+  for (const code of [500, 401] as const) {
+    it(`code ${code} is a wrong password`, async () => {
+      const mock = await startMock({ port: 0, tick: false, visuPassword: 'right', visuWrongCode: code });
+      const s = new MiniserverSession({ transport: new NodeTransport(), target: { host: '127.0.0.1', port: mock.port, tls: false }, user: 'demo', password: 'demo', readOnly: false });
+      s.start(); await waitFor(() => s.connection.phase === 'connected');
+      const alarm = [...new StructureModel(s.structure!).controls.values()].find((c) => c.type === 'Alarm')!;
+      expect(await s.checkVisuPassword('nope')).toBe(false);
+      await expect(s.sendSecured(alarm.uuidAction, 'on', 'nope')).rejects.toBeInstanceOf(VisuPasswordError);
+      expect(await s.checkVisuPassword('right')).toBe(true);
+      s.stop(); await mock.close();
+    });
+  }
+  it('an unrelated failure code is not reported as a wrong password', async () => {
+    const mock = await startMock({ port: 0, tick: false, visuPassword: 'right' });
+    const s = new MiniserverSession({ transport: new NodeTransport(), target: { host: '127.0.0.1', port: mock.port, tls: false }, user: 'demo', password: 'demo', readOnly: false });
+    s.start(); await waitFor(() => s.connection.phase === 'connected');
+    const alarm = [...new StructureModel(s.structure!).controls.values()].find((c) => c.type === 'Alarm')!;
+    const r = await s.sendSecured(alarm.uuidAction, 'bogus-command', 'right');
+    expect(r.code).toBe(404); // returned verbatim, the caller shows it
+    s.stop(); await mock.close();
+  });
+});
+
+describe('P0-4: subcontrols inherit isSecured', () => {
+  it('a sub control of a secured control is secured', () => {
+    const m = new StructureModel({ lastModified: '', rooms: {}, cats: {}, controls: {
+      a: { uuidAction: 'a', name: 'Alarm', type: 'Alarm', isSecured: true, subControls: { s1: { uuidAction: 's1', name: 'Sub', type: 'Pushbutton' }, s2: { uuidAction: 's2', name: 'Open', type: 'Pushbutton', isSecured: false } } },
+      b: { uuidAction: 'b', name: 'Free', type: 'Switch', subControls: { s3: { uuidAction: 's3', name: 'Sub', type: 'Pushbutton' } } },
+    } });
+    expect(m.controls.get('s1')!.isSecured).toBe(true);
+    expect(m.controls.get('s2')!.isSecured).toBe(false);
+    expect(m.controls.get('s3')!.isSecured).toBeFalsy();
   });
 });
 

@@ -21,6 +21,11 @@ export interface ConnectionState {
   rttMs?: number;
   reconnectInMs?: number;
   attempt?: number;
+  /**
+   * How the JWT came back from the Miniserver (P0-3): `encrypted` = fenc (AES-encrypted response), `not-encrypted` = the Miniserver
+   * explicitly refused fenc and the token travelled with `enc` only, `tls` = the connection itself is TLS, `unknown` = no token exchange yet.
+   */
+  tokenExchange?: 'encrypted' | 'not-encrypted' | 'tls' | 'unknown';
 }
 
 export interface StoredAuth { token: string; validUntil: number; hashAlg: HashAlg; clientUuid: string }
@@ -96,11 +101,11 @@ export function closePolicy(code: number): { retry: boolean; delayMs?: number; p
 
 export class MiniserverSession implements FileRequester {
   /**
-   * Set when an `fenc` response could not be read (timeout or undecodable). The next connection attempt
-   * then falls back to plain `enc` for token commands. The WebSocket framing of fenc responses is not
-   * pinned down by the spec text, so this keeps login working on a Miniserver that behaves differently.
+   * Set ONLY when the Miniserver answered the `fenc` getjwt command with an explicit error (it does not know fenc). It is
+   * per session (so per host and connection), never set by a timeout or an unreadable reply (those could be an attacker or a
+   * slow link, and must not downgrade the token exchange), and never by `refreshjwt`.
    */
-  static fencUnsupported = false;
+  private fencOff = false;
   private readonly o: SessionOptions;
   private readonly ev: Partial<SessionEvents> = {};
   private socket: LoxSocket | null = null;
@@ -299,7 +304,7 @@ export class MiniserverSession implements FileRequester {
     if (!this.o.password) throw new AuthRejected('Sign in required');
     const clientUuid = this.o.auth?.clientUuid ?? generateClientUuid();
     const cmd = await buildGetJwt(this.o.user, this.o.password, k2, clientUuid, this.o.clientInfo ?? 'Loxone Web App', 4);
-    const r = await this.request(cmd, { loose: true, fenc: this.useFenc() });
+    const r = await this.tokenRequest(cmd, 'getjwt');
     if (r.code === 401) throw new AuthRejected('Wrong user name or password');
     if (r.code !== 200) throw new Error(`getjwt failed (${r.code})`);
     const t = (typeof r.value === 'string' ? JSON.parse(r.value) : r.value) as TokenInfo;
@@ -309,7 +314,34 @@ export class MiniserverSession implements FileRequester {
     this.afterAuthenticated();
   }
 
-  private useFenc(): boolean { return !!this.cipher && this.o.fenc !== false && !MiniserverSession.fencUnsupported; }
+  private useFenc(): boolean { return !!this.cipher && this.o.fenc !== false && !this.fencOff; }
+
+  private setTokenExchange(v: NonNullable<ConnectionState['tokenExchange']>): void {
+    if (this.state.tokenExchange === v) return;
+    this.state = { ...this.state, tokenExchange: v };
+    this.ev.state?.(this.state);
+  }
+
+  /** Token commands (getjwt, refreshjwt) go out as fenc when possible; returns the reply and records how it came back. */
+  private async tokenRequest(cmd: string, kind: 'getjwt' | 'refreshjwt'): Promise<LLResponse> {
+    if (!this.cipher) { this.setTokenExchange('tls'); return this.request(cmd, { loose: true }); }
+    const fenc = this.useFenc();
+    const r = await this.request(cmd, { loose: true, fenc });
+    if (!fenc) { this.setTokenExchange('not-encrypted'); return r; }
+    if (r.code === 200) { this.setTokenExchange('encrypted'); return r; }
+    // an explicit error to the fenc command itself (anything but "wrong credentials"): this Miniserver does not do fenc.
+    if (kind === 'getjwt' && r.code >= 400 && r.code !== 401) {
+      this.fencOff = true;
+      this.ev.log?.(`fenc refused by the Miniserver (code ${r.code}); the token is exchanged with enc only`);
+      console.warn(`[loxone] fenc refused (code ${r.code}): falling back to enc for this session. The JWT reply is not encrypted.`);
+      this.setTokenExchange('not-encrypted');
+      return this.request(cmd, { loose: true, fenc: false });
+    }
+    return r;
+  }
+
+  /** Whether the token reply of this session is AES-encrypted (Settings > Connection) */
+  get tokenExchange(): NonNullable<ConnectionState['tokenExchange']> { return this.state.tokenExchange ?? 'unknown'; }
 
   private afterAuthenticated(): void {
     this.attempt = 0;
@@ -331,7 +363,7 @@ export class MiniserverSession implements FileRequester {
     try {
       const k = await this.request(`jdev/sys/getkey2/${encodeURIComponent(this.o.user)}`);
       const k2 = parseKey2(k.value);
-      const r = await this.request(await buildRefreshJwt(this.o.user, a.token, k2.key, a.hashAlg), { loose: true, fenc: this.useFenc() });
+      const r = await this.tokenRequest(await buildRefreshJwt(this.o.user, a.token, k2.key, a.hashAlg), 'refreshjwt');
       if (r.code === 200) {
         const t = (typeof r.value === 'string' ? JSON.parse(r.value) : r.value) as TokenInfo;
         this.auth = { ...a, token: t.token ?? a.token, validUntil: t.validUntil };
@@ -470,8 +502,8 @@ export class MiniserverSession implements FileRequester {
       }
       throw new Error('undecodable fenc response');
     } catch (e) {
-      MiniserverSession.fencUnsupported = true;
-      this.ev.log?.(`fenc response unreadable, falling back to enc: ${(e as Error).message}`);
+      // an unreadable fenc reply is NOT a reason to downgrade: fail this request, keep fenc for the next one
+      this.ev.log?.(`fenc response unreadable: ${(e as Error).message}`);
       const i = this.pending.findIndex((p) => p.fenc);
       if (i >= 0) { const [p] = this.pending.splice(i, 1); clearTimeout(p.timer); p.reject(new Error('Encrypted response could not be read')); }
     }
@@ -532,9 +564,8 @@ export class MiniserverSession implements FileRequester {
       const timer = setTimeout(() => {
         const i = this.pending.findIndex((p) => p.timer === timer);
         if (i >= 0) this.pending.splice(i, 1);
-        if (fenc) MiniserverSession.fencUnsupported = true; // no readable answer: retry with plain enc
         reject(new Error(`Timeout waiting for ${cmd.split('/').slice(0, 4).join('/')}`));
-      }, fenc ? Math.min(opts.timeoutMs ?? this.o.requestTimeoutMs ?? 15_000, 6000) : opts.timeoutMs ?? this.o.requestTimeoutMs ?? 15_000);
+      }, opts.timeoutMs ?? this.o.requestTimeoutMs ?? 15_000);
       this.pending.push({ cmd, loose: !!opts.loose, fenc, resolve, reject, timer });
       this.wire(cmd, fenc).then((w) => sock.send(w)).catch((e) => {
         clearTimeout(timer);
@@ -576,7 +607,7 @@ export class MiniserverSession implements FileRequester {
 
   /**
    * Secured control command (control.isSecured): `jdev/sps/ios/{hash}/{uuid}/{command}` where
-   * hash = HMAC(key, UPPER(hashAlg("{visuPw}:{salt}"))). Code 500 means the password was wrong.
+   * hash = HMAC(key, UPPER(hashAlg("{visuPw}:{salt}"))). Code 401 or 500 means the password was wrong; any other code is returned verbatim.
    * The password is only used to compute the hash and is never stored or logged here.
    */
   async sendSecured(uuid: string, command: string, visuPw: string): Promise<LLResponse> {
@@ -584,15 +615,20 @@ export class MiniserverSession implements FileRequester {
     if (!isCommandAllowed(full, this.readOnly)) throw new ReadOnlyError(full);
     const hash = await this.visuHash(visuPw);
     const r = await this.request(`jdev/sps/ios/${hash}/${uuid}/${command}`, { loose: true });
-    if (r.code === 500) throw new VisuPasswordError();
+    if (r.code === 500 || r.code === 401) throw new VisuPasswordError();
     return r;
   }
 
-  /** Verifies a visualization password without triggering anything (`jdev/sps/checkuservisupwd/{hash}`). */
+  /**
+   * Verifies a visualization password without triggering anything (`jdev/sps/checkuservisupwd/{hash}`). 401 and 500 mean
+   * "wrong password" (false); any other failure code throws with the code so it is shown as it is.
+   */
   async checkVisuPassword(visuPw: string): Promise<boolean> {
     const hash = await this.visuHash(visuPw);
     const r = await this.request(`jdev/sps/checkuservisupwd/${hash}`, { loose: true });
-    return r.code === 200;
+    if (r.code === 200) return true;
+    if (r.code === 401 || r.code === 500) return false;
+    throw new Error(`The Miniserver replied with code ${r.code}`);
   }
 
   /** Invalidate the current token on the Miniserver (sign-out). Best effort, never throws. */

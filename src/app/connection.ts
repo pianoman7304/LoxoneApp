@@ -1,5 +1,5 @@
 import { MiniserverSession, VisuPasswordError, type ConnectionState, type StoredAuth } from '../lib/loxone/session';
-import { askVisuPassword, visuCache } from './visu';
+import { VisuCooldownError, askVisuPassword, clearVisuOnBackground, visuCache, visuGuard, visuScope } from './visu';
 import { haptic } from '../lib/haptics';
 import { MiniserverStatisticsClient } from '../lib/loxone/statistics';
 import { ReadOnlyError } from '../lib/loxone/readonly';
@@ -14,7 +14,7 @@ import { stateStore } from './stateStore';
 import { StatsRepository } from './stats/repository';
 import { SampleCollector } from './stats/collector';
 import { pending as pendingStore } from './pending';
-import { stateUuidsOf } from './reader';
+import { ackStateUuids } from '../lib/loxone/ack';
 
 /**
  * Owns the Miniserver session and wires it into the stores:
@@ -38,10 +38,13 @@ class ConnectionManager {
     let tz = useApp.getState().settings.miniserverTz;
     useApp.subscribe((st) => { if (st.settings.miniserverTz !== tz) { tz = st.settings.miniserverTz; this.applyTz(); } });
     pendingStore.onTimeout = (uuid, acked) => {
-      if (acked) return; // acknowledged, simply no state change (e.g. already in that position)
+      if (acked) return;
       const name = useApp.getState().model?.controls.get(uuid)?.name;
       useApp.getState().toast(`${name ?? 'Device'}: no response from the Miniserver`, 'error');
+      haptic.error();
     };
+    // one haptic, when the control's state actually changed (not when the HTTP reply arrived)
+    pendingStore.onAck = () => haptic.success();
   }
 
   /** the Miniserver's zone drives V1 decoding and local-midnight boundaries (P0-9) */
@@ -76,8 +79,11 @@ class ConnectionManager {
       }
     }
     app.setState({ booted: true });
+    // ask the browser/OS not to evict the app's storage (collected history, settings) under pressure
+    try { void navigator.storage?.persist?.(); } catch { /* not available */ }
     if (!this.bound) {
       this.bound = true;
+      clearVisuOnBackground();
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.onForeground(); else void this.saveSnapshot(); });
       window.addEventListener('online', () => this.onForeground());
       window.addEventListener('pagehide', () => void this.saveSnapshot());
@@ -96,6 +102,7 @@ class ConnectionManager {
   /** Sign in with a password (obtains a token; the password is discarded afterwards). */
   async login(p: { host: string; port: number; tls: boolean; user: string; password: string; serial?: string }): Promise<void> {
     useApp.setState({ loggingIn: true, loginError: null });
+    visuCache.clear();
     const previous = useApp.getState().profile;
     const profile: Profile = { host: p.host, port: p.port, tls: p.tls, user: p.user, serial: p.serial, auth: null };
     this.connect(profile, p.password);
@@ -118,6 +125,7 @@ class ConnectionManager {
   }
 
   connect(profile: Profile, password?: string): void {
+    visuCache.clear();
     this.session?.stop();
     this.collector.stop();
     const target: Target = { host: profile.host, port: profile.port, tls: profile.tls };
@@ -197,9 +205,10 @@ class ConnectionManager {
   }
 
   /**
-   * Send a control command. State events from the Miniserver are the source of truth (no optimistic
-   * update). The control is marked pending until a state event arrives, the send fails, or 4 s pass
-   * (see pending.ts). With `guard`, a second send while pending is ignored (card taps).
+   * Send a control command. State events from the Miniserver are the source of truth (no optimistic update). The
+   * control is marked pending until one of its ack states changes (lib/loxone/ack.ts), the send fails, or 15 s pass;
+   * after 4 s the UI says "Still sending…" (pending.ts). With `guard`, a second send while pending (or while the
+   * password sheet is open for this control) is ignored: every button of every surface passes it.
    */
   async send(control: LoxControl, command: string, opts: { guard?: boolean } = {}): Promise<boolean> {
     const s = this.session;
@@ -208,13 +217,11 @@ class ConnectionManager {
     if (opts.guard && pendingStore.isPending(uuid)) return false;
     if (!s || s.connection.phase === 'offline' || s.connection.phase === 'connecting') { app.toast('Not connected', 'error'); return false; }
     if (control.isSecured && !this.readOnly()) return this.sendSecured(s, control, command);
-    pendingStore.begin(uuid, stateUuidsOf([control]));
-    haptic.tap();
+    pendingStore.begin(uuid, ackStateUuids(control));
     try {
       const r = await s.sendControl(uuid, command);
       if (r.code !== 200) { pendingStore.fail(uuid); haptic.error(); app.toast(`${control.name}: command failed (${r.code})`, 'error'); return false; }
       pendingStore.ack(uuid);
-      haptic.success();
       return true;
     } catch (e) {
       pendingStore.fail(uuid); haptic.error();
@@ -224,36 +231,68 @@ class ConnectionManager {
     }
   }
 
+  /** the scope (host + user) the visualization password belongs to */
+  private visuScope(): string {
+    const p = useApp.getState().profile;
+    return visuScope(p?.host ?? '', p?.user ?? '');
+  }
+
+  /** Wrong passwords are counted per host + user; the third one starts a 30 s cooldown. */
+  private async verifyVisu(s: MiniserverSession, scope: string, candidate: string): Promise<boolean> {
+    const wait = visuGuard.blockedForSec(scope);
+    if (wait > 0) throw new VisuCooldownError(wait);
+    const ok = await s.checkVisuPassword(candidate);
+    if (ok) visuGuard.reset(scope); else visuGuard.fail(scope);
+    return ok;
+  }
+
   /**
-   * Secured control (control.isSecured): jdev/sps/ios with the visualization password. The password comes
-   * from the 5-minute in-memory cache or the password sheet; a wrong one is discarded and asked again once.
+   * Secured control (control.isSecured): jdev/sps/ios with the visualization password. The password comes from the
+   * 5-minute in-memory cache (keyed by host + user) or the password sheet. While the sheet is open the control is
+   * locked (no second send, no second sheet). A wrong password is discarded; three in a row start a 30 s cooldown.
    */
   private async sendSecured(s: MiniserverSession, control: LoxControl, command: string): Promise<boolean> {
     const app = useApp.getState();
     const uuid = control.uuidAction;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      let pw = visuCache.get();
-      if (pw === null) {
-        pw = await askVisuPassword(control.name, (candidate) => s.checkVisuPassword(candidate));
-        if (pw === null) return false; // cancelled
-        visuCache.set(pw);
+    const scope = this.visuScope();
+    const blocked = visuGuard.blockedForSec(scope);
+    if (blocked > 0) { app.toast(`Too many wrong passwords. Try again in ${blocked} s.`, 'error'); return false; }
+    pendingStore.lock(uuid);
+    try {
+      for (let attempt = 0; attempt < visuGuard.maxTries; attempt++) {
+        let pw = visuCache.get(scope);
+        if (pw === null) {
+          pw = await askVisuPassword(control.name, scope, (candidate) => this.verifyVisu(s, scope, candidate));
+          if (pw === null) return false; // cancelled
+          visuCache.set(scope, pw);
+        }
+        pendingStore.unlock(uuid);
+        pendingStore.begin(uuid, ackStateUuids(control));
+        try {
+          const r = await s.sendSecured(uuid, command, pw);
+          pw = '';
+          if (r.code !== 200) { pendingStore.fail(uuid); haptic.error(); app.toast(`${control.name}: command failed (${r.code})`, 'error'); return false; }
+          visuGuard.reset(scope);
+          pendingStore.ack(uuid);
+          return true;
+        } catch (e) {
+          pendingStore.fail(uuid);
+          if (e instanceof VisuPasswordError) {
+            visuCache.clear(); visuGuard.fail(scope); haptic.error();
+            const wait = visuGuard.blockedForSec(scope);
+            if (wait > 0) { app.toast(`Incorrect visualization password. Try again in ${wait} s.`, 'error'); return false; }
+            app.toast('Incorrect visualization password', 'error');
+            pendingStore.lock(uuid);
+            continue;
+          }
+          haptic.error();
+          if (e instanceof ReadOnlyError) app.toast('Read-only mode is on – commands are disabled', 'info');
+          else app.toast(`${control.name}: ${(e as Error).message}`, 'error');
+          return false;
+        }
       }
-      pendingStore.begin(uuid, stateUuidsOf([control]));
-      try {
-        const r = await s.sendSecured(uuid, command, pw);
-        pw = '';
-        if (r.code !== 200) { pendingStore.fail(uuid); app.toast(`${control.name}: command failed (${r.code})`, 'error'); return false; }
-        pendingStore.ack(uuid);
-        return true;
-      } catch (e) {
-        pendingStore.fail(uuid);
-        if (e instanceof VisuPasswordError) { visuCache.clear(); app.toast('Incorrect visualization password', 'error'); continue; }
-        if (e instanceof ReadOnlyError) app.toast('Read-only mode is on – commands are disabled', 'info');
-        else app.toast(`${control.name}: ${(e as Error).message}`, 'error');
-        return false;
-      }
-    }
-    return false;
+      return false;
+    } finally { pendingStore.unlock(uuid); }
   }
 
   /** Safe "All lights off": allow-list of lights only. Returns a summary. */

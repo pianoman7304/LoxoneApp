@@ -38,7 +38,9 @@ export interface MockOptions {
   /** visualization password for controls with isSecured (jdev/sps/ios). Default "visu". */
   visuPassword?: string;
   /** how `fenc` responses are framed: whole message as base64 (default), LL envelope with base64 value, or never answered */
-  fencMode?: 'body' | 'envelope' | 'silent';
+  fencMode?: 'body' | 'envelope' | 'silent' | 'unsupported' | 'unsupported-refresh';
+  /** reply code for a wrong visualization password (real Miniservers differ; the app treats 401 and 500 alike) */
+  visuWrongCode?: 401 | 500;
   /** close with 4003 after N failed logins */
   blockAfterFailures?: number;
   log?: (msg: string) => void;
@@ -79,7 +81,7 @@ const sha = (alg: string, s: string) => crypto.createHash(alg.toLowerCase()).upd
 const hmac = (alg: string, keyHex: string, s: string) => crypto.createHmac(alg.toLowerCase(), Buffer.from(keyHex, 'hex')).update(s).digest('hex');
 
 export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
-  const o = { tz: 'Europe/Zurich', user: 'demo', password: 'demo', visuPassword: 'visu', fencMode: 'body' as 'body' | 'envelope' | 'silent', hashAlg: 'SHA256' as const, requireEncryption: true, tick: true, tickMs: 3000, latencyMs: 0, maxClients: 31, estimatedHeaders: true, ...opts };
+  const o = { tz: 'Europe/Zurich', user: 'demo', password: 'demo', visuPassword: 'visu', fencMode: 'body' as 'body' | 'envelope' | 'silent' | 'unsupported' | 'unsupported-refresh', visuWrongCode: 500 as 401 | 500, hashAlg: 'SHA256' as const, requireEncryption: true, tick: true, tickMs: 3000, latencyMs: 0, maxClients: 31, estimatedHeaders: true, ...opts };
   const log = o.log ?? (() => undefined);
   const fixture = buildFixture();
   const { structure, states } = fixture;
@@ -448,6 +450,9 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
         else if (p[0] === 'nextSalt' && c.lastSalt === p[1]) { inner = p.slice(3).join('/'); c.lastSalt = p[2]; }
         else { reply(c, cmd, 'salt mismatch', 401); return; }
         c.fenc = cmd.startsWith('jdev/sys/fenc/');
+        if (c.fenc && (o.fencMode === 'unsupported' || (o.fencMode === 'unsupported-refresh' && inner.startsWith('jdev/sys/refreshjwt')))) {
+          c.fenc = false; encLog.push('fenc-refused'); reply(c, cmd, 'unknown command', 404); return;
+        }
         encLog.push(`${c.fenc ? 'fenc' : 'enc'}:${inner.split('/').slice(0, 3).join('/')}`);
         try { handle(c, inner, true); } finally { c.fenc = false; }
       } catch { reply(c, cmd, 'decrypt failed', 401); }
@@ -519,13 +524,13 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
     const visuOk = (hash: string) => !!c.pendingVisu && hmac(o.hashAlg, c.pendingVisu.key, sha(o.hashAlg, `${o.visuPassword}:${c.pendingVisu.salt}`).toUpperCase()) === hash;
     if (cmd.startsWith('jdev/sps/checkuservisupwd/')) {
       const ok = visuOk(parts[3]); c.pendingVisu = undefined;
-      reply(c, cmd, ok ? '1' : 'wrong password', ok ? 200 : 500);
+      reply(c, cmd, ok ? '1' : 'wrong password', ok ? 200 : o.visuWrongCode);
       return;
     }
     if (cmd.startsWith('jdev/sps/ios/')) {
       const ctrl = controls[parts[4]];
       const ok = visuOk(parts[3]); c.pendingVisu = undefined; // the salt/key is single-use
-      if (!ok) { reply(c, cmd, 'wrong password', 500); return; }
+      if (!ok) { reply(c, cmd, 'wrong password', o.visuWrongCode); return; }
       if (!ctrl) { reply(c, cmd, 'unknown control', 404); return; }
       const code = handleIo(ctrl, parts.slice(5).join('/'));
       reply(c, cmd, code === 200 ? '1' : 'unsupported command', code);

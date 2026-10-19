@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useVisuPrompt } from '../app/visu';
+import { VisuCooldownError, useVisuPrompt, visuGuard } from '../app/visu';
 
 /** Bottom sheet that asks for the visualization password of a secured control. Memory only. */
 export function VisuPasswordSheet() {
@@ -7,9 +7,16 @@ export function VisuPasswordSheet() {
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [wait, setWait] = useState(0);
   const input = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { if (prompt) { setPw(''); setError(null); setBusy(false); setTimeout(() => input.current?.focus(), 30); } }, [prompt]);
+  useEffect(() => { if (prompt) { setPw(''); setError(null); setBusy(false); setWait(visuGuard.blockedForSec(prompt.scope)); setTimeout(() => input.current?.focus(), 30); } }, [prompt]);
+  // cooldown after three wrong passwords: count down, then allow again
+  useEffect(() => {
+    if (!prompt || wait <= 0) return;
+    const t = setInterval(() => setWait(visuGuard.blockedForSec(prompt.scope)), 500);
+    return () => clearInterval(t);
+  }, [prompt, wait > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!prompt) return;
     const k = (e: KeyboardEvent) => e.key === 'Escape' && prompt.resolve(null);
@@ -20,11 +27,23 @@ export function VisuPasswordSheet() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pw || busy) return;
+    if (!pw || busy || wait > 0) return;
     setBusy(true); setError(null);
     let ok: boolean;
-    try { ok = await prompt.verify(pw); } catch { setError('Could not check the password. Try again.'); setBusy(false); return; }
-    if (!ok) { setError('Incorrect password.'); setBusy(false); setPw(''); input.current?.focus(); return; }
+    try { ok = await prompt.verify(pw); } catch (err) {
+      setBusy(false);
+      if (err instanceof VisuCooldownError) { setWait(err.seconds); setPw(''); return; }
+      setError(err instanceof Error && err.message ? err.message : 'Could not check the password. Try again.');
+      return;
+    }
+    if (!ok) {
+      setBusy(false); setPw('');
+      const w = visuGuard.blockedForSec(prompt.scope);
+      setWait(w);
+      setError(w > 0 ? null : `Incorrect password. ${visuGuard.triesLeft(prompt.scope)} ${visuGuard.triesLeft(prompt.scope) === 1 ? 'try' : 'tries'} left.`);
+      input.current?.focus();
+      return;
+    }
     prompt.resolve(pw);
   };
 
@@ -37,10 +56,11 @@ export function VisuPasswordSheet() {
           <label htmlFor="visu-pw">Visualization password</label>
           <input id="visu-pw" ref={input} className="input" type="password" autoComplete="off" autoCapitalize="none" autoCorrect="off" value={pw} onChange={(e) => setPw(e.target.value)} data-testid="visu-input" />
         </div>
+        {wait > 0 && <p className="error-text" role="alert" data-testid="visu-cooldown">Too many wrong passwords. Try again in {wait} s.</p>}
         {error && <p className="error-text" role="alert" data-testid="visu-error">{error}</p>}
         <div className="btn-row">
           <button type="button" className="btn" onClick={() => prompt.resolve(null)}>Cancel</button>
-          <button type="submit" className="btn primary" disabled={busy || !pw} data-testid="visu-submit">{busy ? 'Checking…' : 'Continue'}</button>
+          <button type="submit" className="btn primary" disabled={busy || !pw || wait > 0} data-testid="visu-submit">{busy ? 'Checking…' : 'Continue'}</button>
         </div>
       </form>
     </div>

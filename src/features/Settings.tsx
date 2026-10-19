@@ -8,6 +8,13 @@ import { FloorPicker } from '../components/FloorPicker';
 import { resolveFloor } from '../lib/loxone/floors';
 import { isValidTimeZone } from '../lib/loxone/tz';
 
+const TOKEN_EXCHANGE = {
+  encrypted: 'encrypted',
+  'not-encrypted': 'not encrypted (the Miniserver refused fenc)',
+  tls: 'over TLS',
+  unknown: 'none in this session (stored token in use)',
+} as const;
+
 export function Settings() {
   const { profile, settings, bridge, conn, model } = useApp();
   const nav = useNavigate();
@@ -28,6 +35,7 @@ export function Settings() {
           <dt>User</dt><dd>{profile?.user ?? '–'}</dd>
           <dt>State</dt><dd>{conn.phase}{conn.rttMs ? ` · ${conn.rttMs} ms` : ''}</dd>
           <dt>Transport</dt><dd>{connection.transportName}</dd>
+          <dt>Token exchange</dt><dd data-testid="token-exchange">{TOKEN_EXCHANGE[conn.tokenExchange ?? 'unknown']}</dd>
           <dt>Token valid until</dt><dd>{profile?.auth ? validUntilToDate(profile.auth.validUntil).toLocaleDateString() : '–'}</dd>
         </dl>
         <div className="btn-row" style={{ marginTop: 'var(--s-3)' }}>
