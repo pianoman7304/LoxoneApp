@@ -224,3 +224,4 @@ input[type='range'] { width: 100%; height: var(--tap); accent-color: var(--accen
 .house-stage { height: min(60vh, 520px); border-radius: var(--r-lg); border: 1px dashed var(--border); display: grid; place-items: center; background: var(--surface); text-align: center; padding: var(--s-6); color: var(--text-3); }
 .house-stage h2 { color: var(--text); margin-bottom: var(--s-2); }
 .floor-peel { display: flex; flex-direction: column; gap: var(--s-2); max-width: 260px; margin: var(--s-4) auto 0; }
+.row .meta { white-space: nowrap; } .row .title { overflow-wrap: anywhere; } .hide-sm { display: contents; }

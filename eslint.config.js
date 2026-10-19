@@ -17,7 +17,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['tools/**/*.ts', 'scripts/**/*.ts', 'e2e/**/*.ts', '*.ts'],
+    files: ['tools/**/*.ts', 'scripts/**/*.{ts,mjs}', 'e2e/**/*.ts', '*.ts'],
     languageOptions: { globals: globals.node },
   },
   {

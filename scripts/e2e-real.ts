@@ -64,7 +64,7 @@ else {
     const d = describeStatistics(withStats)[0];
     const now = Math.floor(Date.now() / 1000);
     const samples = await new MiniserverStatisticsClient(session).fetchSamples(d, now - 2 * 86400, now);
-    samples.length ? ok('statistics fetch', `${withStats.name} (V${d.version}): ${samples.length} samples`) : bad('statistics fetch', `${withStats.name}: no samples`);
+    if (samples.length) ok('statistics fetch', `${withStats.name} (V${d.version}): ${samples.length} samples`); else bad('statistics fetch', `${withStats.name}: no samples`);
   } catch (e) { bad('statistics fetch', (e as Error).message); }
 }
 
