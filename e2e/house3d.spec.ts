@@ -90,32 +90,112 @@ test('an unlinked room opens the link sheet', async ({ page }) => {
   await level(page, 'EG');
   await settle(page);
   await tapRoom3D(page, 'Room_EG_geraete');
-  await expect(page.getByTestId('unmapped-sheet')).toBeVisible();
+  await expect(page.getByTestId('link-sheet')).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();
 });
 
-test('badges follow the live state (lights on in the Küche)', async ({ page }) => {
+test('badges and labels have a fixed screen size and follow the live state (lights on in the Küche)', async ({ page }) => {
   await open(page);
   await level(page, 'EG');
   await settle(page);
-  await expect(page.locator('.badge3d')).toHaveCount(0);
+  await expect(page.locator('.chip3d[data-tone="on"]')).toHaveCount(0);
   await mockSet('Licht Küche', 'activeMoods', '[2]');
-  await expect(page.locator('.badge3d').first()).toBeVisible({ timeout: 10_000 });
-  await expect(page.locator('.badge3d').first()).toContainText('1');
+  const chip = page.locator('.chip3d[data-tone="on"]').first();
+  await expect(chip).toBeVisible({ timeout: 10_000 });
+  await expect(chip).toContainText('1');
+  const m = await chip.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const after = getComputedStyle(el, '::after');
+    return { h: r.height, w: r.width, font: parseFloat(getComputedStyle(el).fontSize), inset: parseFloat(after.top) };
+  });
+  expect(m.h).toBeGreaterThanOrEqual(28);
+  expect(m.font).toBeGreaterThanOrEqual(12);
+  expect(m.h - 2 * m.inset).toBeGreaterThanOrEqual(44); // the ::after hit area reaches 44 pt
   await mockSet('Licht Küche', 'activeMoods', '[778]');
+});
+
+test('rooms are named in 3D: fixed-size chips, none overlapping, all inside the canvas', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await open(page);
+  await level(page, 'EG');
+  await settle(page);
+  const labels = await page.evaluate(() => (window as any).__houseLabels());
+  expect(labels.length).toBeGreaterThanOrEqual(3);
+  const canvas = (await page.locator('canvas').boundingBox())!;
+  for (const l of labels) {
+    expect(l.h, l.text).toBeGreaterThanOrEqual(28);
+    expect(l.x, l.text).toBeGreaterThanOrEqual(canvas.x - 1);
+    expect(l.x + l.w, l.text).toBeLessThanOrEqual(canvas.x + canvas.width + 1);
+  }
+  for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) {
+    const a = labels[i], b = labels[j];
+    expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.text} / ${b.text}`).toBe(true);
+  }
+});
+
+test('the rooms of the selected level are always visible (fill + outline), unmapped ones dashed (all lights off)', async ({ page }) => {
+  await open(page);
+  await level(page, 'EG');
+  await settle(page);
+  expect(await canvasStdDev(page)).toBeGreaterThan(8);
+  // the Geräte is not linked: its chip says so with a dashed border
+  await expect(page.locator('.chip3d[data-unmapped="true"]').first()).toBeAttached();
+});
+
+test('"All" is an overview: one summary chip per level, a tap on the house peels to the level under it, rooms are not pickable', async ({ page }) => {
+  await open(page);
+  await expect(page.getByTestId('level-chip')).toHaveCount(3);
+  await expect(page.locator('.chip3d[data-room]')).toHaveCount(0); // no room chips under "All"
+  const p = await page.evaluate(() => (window as any).__house.project('Room_EG_wohnen'));
+  await page.mouse.click(p.x, p.y); // the roof or a wall is hit first: a floor opens, never a room
+  await expect(page).toHaveURL(/\/house/);
+  await expect(page.getByRole('group', { name: 'Level' }).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'false');
+  await level(page, 'All');
+  await settle(page);
+  await page.getByTestId('level-chip').filter({ hasText: 'UG' }).click();
+  await expect(page.getByRole('group', { name: 'Level' }).getByRole('button', { name: 'UG', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the camera fits the rooms of the level: at least 70 % of the canvas width on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await open(page);
+  for (const l of ['EG', 'OG', 'UG']) {
+    await level(page, l);
+    await settle(page);
+    const e = await page.evaluate(() => (window as any).__house.extent());
+    expect(e, l).toBeTruthy();
+    expect((e.x1 - e.x0) / e.w, l).toBeGreaterThanOrEqual(0.7);
+    expect(e.x0, l).toBeGreaterThanOrEqual(-2);
+    expect(e.x1, l).toBeLessThanOrEqual(e.w + 2);
+  }
+});
+
+test('Model style by default (vegetation hidden), "Realistic" in the menu brings the garden back; presets live in the menu', async ({ page }) => {
+  await open(page);
+  await expect(page.getByTestId('house-scene')).toHaveAttribute('data-style', 'model');
+  expect((await page.evaluate(() => (window as any).__house.style())).hiddenSite).toBeGreaterThan(5);
+  await page.getByTestId('house-menu').click();
+  for (const n of ['Overview', 'Street', 'Garden']) await expect(page.getByRole('menuitem', { name: n })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Plan', exact: true })).toHaveCount(0);
+  await page.getByRole('menuitemradio', { name: 'Realistic' }).click();
+  await expect(page.getByTestId('house-scene')).toHaveAttribute('data-style', 'realistic');
+  await expect.poll(async () => (await page.evaluate(() => (window as any).__house.style())).hiddenSite).toBe(0);
+  await page.getByTestId('house-menu').click();
+  await page.getByRole('menuitem', { name: 'Street' }).click();
+  await page.waitForTimeout(300);
+  expect(await canvasStdDev(page)).toBeGreaterThan(5);
+  await expect(page.getByRole('button', { name: 'Reset view' })).toBeVisible(); // Reset stays on the canvas
 });
 
 test('camera presets keep the house in view', async ({ page }) => {
   await open(page);
-  for (const name of ['overview', 'street', 'garden', 'plan']) {
+  for (const name of ['overview', 'street', 'garden']) {
     await page.evaluate((n) => (window as any).__house.setPreset(n), name);
     await page.waitForTimeout(250);
     expect(await canvasStdDev(page), name).toBeGreaterThan(5);
   }
   await level(page, 'EG');
   await settle(page);
-  await page.evaluate(() => (window as any).__house.setPreset('plan'));
-  await page.waitForTimeout(250);
   const p = await page.evaluate(() => (window as any).__house.project('Room_EG_wohnen'));
   expect(p).toBeTruthy();
 });

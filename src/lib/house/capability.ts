@@ -35,7 +35,12 @@ export function detectCapabilities(perfFallback: boolean, env: { nav?: any; win?
   const win: any = env.win ?? (typeof window !== 'undefined' ? window : undefined);
   const doc: any = env.doc ?? (typeof document !== 'undefined' ? document : undefined);
   let webgl2: boolean;
-  try { webgl2 = !!doc?.createElement('canvas').getContext('webgl2'); } catch { webgl2 = false; }
+  try {
+    const gl = doc?.createElement('canvas').getContext('webgl2');
+    webgl2 = !!gl;
+    // release the probe context at once: iOS allows only about 16 live WebGL contexts (R2-24)
+    gl?.getExtension?.('WEBGL_lose_context')?.loseContext?.();
+  } catch { webgl2 = false; }
   return {
     webgl2, perfFallback,
     deviceMemory: typeof nav.deviceMemory === 'number' ? nav.deviceMemory : undefined,

@@ -62,8 +62,11 @@ export function clampTarget(t: V3, house: Box, margin = 5): V3 {
 export const easeInOut = (x: number) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
 
 /** Which scene roots are shown, and how strongly, for a level selection (spec 4.5). */
+/** visibility of a level that is shown but not selected (dimmed by desaturation in the Model style) */
+export const LEVEL_DIM = 0.35;
+
 export function levelVisibility(level: 'all' | 'UG' | 'EG' | 'OG'): Record<'Roof' | 'Level_OG' | 'Level_EG' | 'Level_UG' | 'Site', number> {
-  const DIM = 0.35;
+  const DIM = LEVEL_DIM;
   switch (level) {
     case 'all': return { Roof: 1, Level_OG: 1, Level_EG: 1, Level_UG: 1, Site: 1 };
     case 'OG': return { Roof: 0, Level_OG: 1, Level_EG: DIM, Level_UG: DIM, Site: 1 };

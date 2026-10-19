@@ -34,6 +34,12 @@ describe('detectCapabilities', () => {
     const nav = { deviceMemory: 4, hardwareConcurrency: 6, connection: { saveData: true } };
     expect(detectCapabilities(true, { nav, win, doc })).toEqual({ webgl2: true, perfFallback: true, deviceMemory: 4, hardwareConcurrency: 6, reducedMotion: true, viewportWidth: 393, saveData: true });
   });
+  it('releases the probe WebGL context at once (iOS keeps about 16 live contexts)', () => {
+    let lost = 0;
+    const gl = { getExtension: (n: string) => (n === 'WEBGL_lose_context' ? { loseContext: () => { lost++; } } : null) };
+    detectCapabilities(false, { nav: {}, win: undefined, doc: { createElement: () => ({ getContext: () => gl }) } });
+    expect(lost).toBe(1);
+  });
   it('survives missing APIs', () => {
     const c = detectCapabilities(false, { nav: {}, win: undefined, doc: { createElement: () => { throw new Error('no'); } } });
     expect(c).toMatchObject({ webgl2: false, reducedMotion: false, saveData: false, deviceMemory: undefined });

@@ -19,7 +19,8 @@ describe('Tauri CSP (F16)', () => {
     expect(d['object-src']).toEqual(["'none'"]);
   });
   it('only lets the webview talk to itself and the Tauri IPC (the Miniserver goes through Rust)', () => {
-    expect(d['connect-src']).toEqual(["'self'", 'ipc:', 'http://ipc.localhost']);
+    // blob: and data: only: three's ImageBitmapLoader fetches the embedded GLB textures from blob: URLs in WKWebView (R2-22)
+    expect(d['connect-src']).toEqual(["'self'", 'ipc:', 'http://ipc.localhost', 'blob:', 'data:']);
   });
   it('the dev policy is the only one that may use inline scripts', () => {
     expect(parse(conf.app.security.devCsp)['script-src']).toContain("'unsafe-inline'");

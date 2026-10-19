@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { absoluteBand, computeOverlay, legendFor, needsMappingOnboarding, summaryLine, type HouseMode } from '../../src/lib/house/overlay';
+import { absoluteBand, co2Band, computeOverlay, humidityBand, legendFor, levelSummary, needsMappingOnboarding, relativeBand, summaryLine, type HouseMode } from '../../src/lib/house/overlay';
 import type { StateReader } from '../../src/lib/loxone/controls';
 import { StructureModel, type LoxControl } from '../../src/lib/loxone/structure';
 
@@ -25,6 +25,10 @@ const structure = new StructureModel({
     ctl('a1', 'Alarmanlage', 'Alarm', 'b', { armed: 'a1.armed', level: 'a1.l' }),
     ctl('g1', 'Gartentor', 'Gate', 't', { position: 'g1.p' }),
     ctl('m1', 'Bewegung Bad', 'InfoOnlyDigital', 'b', { active: 'm1.a' }),
+    ctl('c1', 'Fensterkontakt Wohnen', 'InfoOnlyDigital', 'w', { active: 'c1.a' }),
+    ctl('c2', 'Kontakt Eltern', 'WindowMonitor', 'e', { numOpen: 'c2.n' }),
+    ctl('c3', 'CO₂ Küche', 'InfoOnlyAnalog', 'k', { value: 'c3.v' }, { details: { format: '%.0f ppm' } }),
+    ctl('c4', 'Luftfeuchte Küche', 'InfoOnlyAnalog', 'k', { value: 'c4.v' }, { details: { format: '%.0f%%' } }),
   ].map((c) => [c.uuidAction, c])),
 });
 
@@ -60,17 +64,18 @@ describe('overlay: lights', () => {
 });
 
 describe('overlay: climate', () => {
-  it('IRC colder than target is blue-ish "cold", with the flame while heating up', () => {
+  it('IRC colder than target is blue on the ONE ramp, with the flame while heating up', () => {
     const o = overlays('climate', { 'i1.a': 20.2, 'i1.t': 21.5, 'i1.p': 1 });
-    expect(o[E].tint).toBe('cold');
+    expect(o[E].tint).toBe('band-2');
     expect(o[E].badge).toMatchObject({ icon: 'flame', text: '20.2°', tone: 'cold' });
     expect(o[E].aria).toBe('Eltern, 20.2 degrees, target 21.5, heating');
-    expect(o[E].intensity).toBeGreaterThan(0.5);
   });
-  it('warmer than target is orange, on target is neutral, cooling shows the snowflake', () => {
-    expect(overlays('climate', { 'i1.a': 23, 'i1.t': 21.5 })[E].tint).toBe('warm');
-    expect(overlays('climate', { 'i1.a': 21.6, 'i1.t': 21.5 })[E].tint).toBe('neutral');
+  it('warmer than target is orange, on target is the same grey-blue as an absolute 20-23° room (no second grey), cooling shows the snowflake', () => {
+    expect(overlays('climate', { 'i1.a': 23.5, 'i1.t': 21.5 })[E].tint).toBe('band-5');
+    expect(overlays('climate', { 'i1.a': 21.6, 'i1.t': 21.5 })[E].tint).toBe('band-3');
+    expect(overlays('climate', { 's1.v': 21.6 })[K].tint).toBe('band-3');
     expect(overlays('climate', { 'i1.a': 23, 'i1.t': 21.5, 'i1.p': -1 })[E].badge?.icon).toBe('snow');
+    expect([-2, -1, 0, 1, 2].map(relativeBand)).toEqual(['band-1', 'band-2', 'band-3', 'band-4', 'band-5']);
   });
   it('open window is spoken', () => {
     expect(overlays('climate', { 'i1.a': 20, 'i1.t': 20, 'i1.w': 1 })[E].aria).toContain('window open');
@@ -105,6 +110,11 @@ describe('overlay: security', () => {
     expect(armed[K]).toMatchObject({ tint: 'alert', badge: { tone: 'alert' } });
     expect(armed[K].aria).toBe('Küche, 1 window open, alarm armed');
   });
+  it('window CONTACTS count: an InfoOnlyDigital with a window name and a WindowMonitor (R2-18)', () => {
+    const o = overlays('security', { 'c1.a': 1, 'c2.n': 2, 'a1.armed': 0 });
+    expect(o[W]).toMatchObject({ tint: 'warn', badge: { text: '1 open' }, aria: 'Wohnen, 1 window open' });
+    expect(o[E]).toMatchObject({ tint: 'warn', badge: { text: '2 open' } }); // the monitor reports 2 open windows; the motor window is closed
+  });
   it('all closed; the room with the alarm gets the lock badge; motion raises a ring', () => {
     const o = overlays('security', { 'f1.p': 0, 'a1.armed': 1, 'm1.a': 1 });
     expect(o[K].aria).toBe('Küche, all windows closed');
@@ -117,14 +127,47 @@ describe('overlay: security', () => {
   });
 });
 
+describe('overlay: air (P1-5c)', () => {
+  it('CO2 and humidity of the room, banded', () => {
+    const o = overlays('air', { 'c3.v': 1150, 'c4.v': 47 });
+    expect(o[K]).toMatchObject({ tint: 'warn', badge: { icon: 'co2', text: '1150 · 47%', tone: 'warn' } });
+    expect(o[K].aria).toBe('Küche, 1150 ppm CO2, stuffy; 47 percent humidity, comfortable');
+    expect(overlays('air', { 'c3.v': 600, 'c4.v': 45 })[K].tint).toBe('neutral');
+    expect(overlays('air', { 'c3.v': 1500 })[K].tint).toBe('alert');
+    expect(overlays('air', {})[W].aria).toBe('Wohnen, no air sensor');
+    expect([700, 900, 1200, 1600].map((p) => co2Band(p).tint)).toEqual(['neutral', 'band-4', 'warn', 'alert']);
+    expect([25, 35, 50, 65, 80].map((p) => humidityBand(p).tint)).toEqual(['warn', 'band-4', 'neutral', 'band-4', 'warn']);
+  });
+});
+
+describe('many-to-one mapping and level summaries (P1-5d)', () => {
+  it('the badge appears once (largest polygon); the other room is only tinted lighter and linked', () => {
+    const rooms = [{ id: 'Room_X_big', displayName: 'Büro', areaM2: 14 }, { id: 'Room_X_small', displayName: 'Geräte', areaM2: 5 }];
+    const map = new Map([['Room_X_big', { uuid: 'w', name: 'Wohnen' }], ['Room_X_small', { uuid: 'w', name: 'Wohnen' }]]);
+    const read: StateReader = { num: (c, n) => (c.uuidAction === 'l2' && n === 'position' ? 50 : undefined), text: () => undefined };
+    const o = computeOverlay({ structure, read, modelRooms: rooms, mapping: map, mode: 'lights' });
+    expect(o.Room_X_big.badge).not.toBeNull();
+    expect(o.Room_X_small).toMatchObject({ badge: null, linked: true, tint: 'on' });
+    expect(o.Room_X_small.intensity).toBeLessThan(o.Room_X_big.intensity);
+    expect(o.Room_X_small.aria).toContain('same room as Wohnen');
+  });
+  it('one summary per level', () => {
+    const o = overlays('lights', { 'l1.m': '[2]', 'l3.p': 40 });
+    expect(levelSummary('lights', o, [W, K])).toBe('2 lights on');
+    expect(levelSummary('lights', o, [K])).toBe('lights off');
+    expect(levelSummary('climate', overlays('climate', { 'i1.a': 21, 'i1.t': 21, 's1.v': 22 }), [E, K])).toBe('21.5° avg');
+    expect(levelSummary('security', overlays('security', { 'f1.p': 1 }), [K, E])).toBe('1 open');
+  });
+});
+
 describe('legend, summary line, onboarding', () => {
   it('every mode has a legend with text for each swatch', () => {
-    for (const m of ['lights', 'climate', 'shading', 'security'] as HouseMode[]) {
+    for (const m of ['lights', 'climate', 'air', 'shading', 'security'] as HouseMode[]) {
       const l = legendFor(m);
       expect(l.items.length).toBeGreaterThanOrEqual(2);
       expect(l.items.every((i) => i.label.length > 3)).toBe(true);
     }
-    expect(legendFor('climate').items.map((i) => i.token)).not.toContain('alert'); // no red/green scale
+    expect(legendFor('climate').items.map((i) => i.token)).toEqual(['band-1', 'band-2', 'band-3', 'band-4', 'band-5']); // one scale, one grey
   });
   it('summarises a mode in one line', () => {
     const o = overlays('lights', { 'l1.m': '[2]', 'l4.m': '[1]' });

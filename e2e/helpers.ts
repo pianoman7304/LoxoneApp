@@ -50,3 +50,13 @@ export async function openDevice(page: Page, name: string): Promise<void> {
   await page.getByTestId('search-result').first().click();
   await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
 }
+
+/** Select a House overlay mode: a segmented control on wide screens, a menu on a phone. */
+export async function setMode(page: Page, name: string): Promise<void> {
+  if ((page.viewportSize()?.width ?? 1000) < 600) {
+    await page.getByTestId('mode-menu').click();
+    await page.getByRole('menuitemradio', { name }).click();
+  } else {
+    await page.getByRole('group', { name: 'Overlay' }).getByRole('button', { name }).click();
+  }
+}

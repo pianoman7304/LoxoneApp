@@ -4,6 +4,7 @@ import type { ConnectionState } from '../lib/loxone/session';
 import type { StoredAuth } from '../lib/loxone/session';
 import { DEFAULT_MINISERVER_TZ } from '../lib/loxone/tz';
 import type { PersistedMap } from '../lib/house/mapping';
+import type { HouseMode } from '../lib/house/overlay';
 import type { FloorId } from '../lib/loxone/floors';
 import type { StructureModel } from '../lib/loxone/structure';
 
@@ -23,7 +24,7 @@ export interface Settings {
 
 export interface HouseSettings {
   renderer: 'auto' | '3d' | '2d';
-  mode: 'lights' | 'climate' | 'shading' | 'security';
+  mode: HouseMode;
   level: 'all' | 'UG' | 'EG' | 'OG';
   /** modelRoomId -> Loxone room (uuid + name), null = explicitly "not a Loxone room". Only manual choices live here. */
   map: PersistedMap;
@@ -31,11 +32,13 @@ export interface HouseSettings {
   perfFallback: boolean;
   /** load the far surroundings (terrain, neighbours, mountains) in the 3D view; desktop only */
   surroundings: boolean;
+  /** 3D render style: a neutral architectural model (default) or the realistic garden scene */
+  style: 'model' | 'realistic';
 }
 export interface Toast { id: number; text: string; kind: 'info' | 'error' | 'success' }
 export interface BridgeDefaults { host: string; port: number; tls: boolean; user: string; serial: string; readOnly: boolean; mock: boolean }
 
-export const defaultSettings: Settings = { readOnly: false, favourites: null, pinnedRooms: null, floorOverrides: {}, theme: 'system', miniserverTz: DEFAULT_MINISERVER_TZ, floorsPromptDismissed: false, house: { renderer: 'auto', mode: 'lights', level: 'all', map: {}, perfFallback: false, surroundings: false } };
+export const defaultSettings: Settings = { readOnly: false, favourites: null, pinnedRooms: null, floorOverrides: {}, theme: 'system', miniserverTz: DEFAULT_MINISERVER_TZ, floorsPromptDismissed: false, house: { renderer: 'auto', mode: 'lights', level: 'all', map: {}, perfFallback: false, surroundings: false, style: 'model' } };
 
 function load<T>(key: string, fallback: T): T {
   try {

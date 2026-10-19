@@ -41,7 +41,7 @@ describe('floors: resolution order override > model level > name hint > unassign
     const of = (id: string) => g.find((f) => f.id === id)?.rooms.map((x) => x.name.trim()) ?? [];
     expect(g.map((f) => f.id)).toEqual(['OG', 'EG', 'UG', 'AUSSEN', 'OTHER']);
     expect(of('UG')).toContain('Hallenbad');
-    expect(of('UG')).toContain('Entrée'); // the model says the Entrée is in the basement, the name hint says EG
+    expect(of('UG')).toContain('Entrée'); // the model says the Entrée is in the basement, and so does the name hint now (rooms.json: Room_UG_entree)
     expect(of('EG')).toContain('EG Wohnen');
     expect(of('OG')).toEqual(expect.arrayContaining(['Eltern', 'Zimmer 1', 'Waschen']));
     expect(of('AUSSEN')).toEqual(['Terrasse']);

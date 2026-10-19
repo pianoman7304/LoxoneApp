@@ -11,6 +11,10 @@ export interface HouseApi {
   setPreset?(name: PresetName): void;
   /** 3D: visibility of the scene roots (Roof, Level_OG, Level_EG, Level_UG, Site) after the level peel */
   groups?(): Record<string, boolean>;
+  /** 3D: screen extent (px, relative to the canvas) of the selected level's room polygons, and the canvas size */
+  extent?(): { x0: number; x1: number; y0: number; y1: number; w: number; h: number } | null;
+  /** 3D: how many Site meshes the current style hides */
+  style?(): { hiddenSite: number } | null;
 }
 
 export function publishHouseApi(api: HouseApi | null): void {

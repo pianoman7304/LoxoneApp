@@ -11,6 +11,7 @@ import { Confirm } from '../components/Confirm';
 import { Icon } from '../components/Icon';
 import { PageHead } from '../components/PageHead';
 import type { RangeKey } from '../app/stats/repository';
+import { displayRoomName } from '../lib/house/names';
 import { Commands } from '../lib/loxone/commands';
 import { activeMoodIds, moodsOf } from '../lib/loxone/controls';
 import { formatValue } from '../lib/loxone/format';
@@ -216,7 +217,7 @@ function DeviceView({ control }: { control: LoxControl }) {
   const favs = settings.favourites ?? defaultFavourites(model);
   const pinned = favs.includes(control.uuidAction);
   const togglePin = () => useApp.getState().setSettings({ favourites: pinned ? favs.filter((u) => u !== control.uuidAction) : [...favs, control.uuidAction] });
-  const room = model.roomName(control);
+  const room = model.roomName(control) ? displayRoomName(model.roomName(control)) : undefined;
   const isSensor = sum.sensor !== undefined || control.type === 'Meter';
 
   return (

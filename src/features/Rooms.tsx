@@ -3,11 +3,13 @@ import { Link, useParams } from 'react-router-dom';
 import { useApp } from '../app/appStore';
 import { useRoomSummary } from '../app/hooks';
 import { DeviceCard } from '../components/DeviceCard';
-import { useFloors } from '../app/house';
+import { useFloors, useHouseMapping, useHouseRoomsStore } from '../app/house';
+import { displayRoomName } from '../lib/house/names';
 import { AssignFloorsSheet } from '../components/AssignFloorsSheet';
 import { Icon } from '../components/Icon';
 import { PageHead } from '../components/PageHead';
 import type { RoomSummary } from '../lib/loxone/summary';
+import type { LoxRoom } from '../lib/loxone/structure';
 
 export function SummaryChips({ s }: { s: RoomSummary }) {
   return (
@@ -25,7 +27,7 @@ function RoomRow({ uuid, name, count }: { uuid: string; name: string; count: num
   const s = useRoomSummary(uuid);
   return (
     <Link to={`/rooms/${uuid}`} className="row room-row" data-testid="room-row">
-      <span className="grow"><span className="title" lang="de">{name.trim()}</span><br /><span className="meta">{count} {count === 1 ? 'device' : 'devices'}</span></span>
+      <span className="grow"><span className="title" lang="de">{displayRoomName(name)}</span><br /><span className="meta">{count} {count === 1 ? 'device' : 'devices'}</span></span>
       <Icon name="chevron" size={18} />
       <SummaryChips s={s} />
     </Link>
@@ -35,16 +37,22 @@ function RoomRow({ uuid, name, count }: { uuid: string; name: string; count: num
 export function Rooms() {
   const model = useApp((s) => s.model)!;
   const dismissed = useApp((s) => s.settings.floorsPromptDismissed);
-  const { floors, unassigned } = useFloors();
-  const [sheet, setSheet] = useState(false);
-  // first run: open the sheet once when some rooms cannot be placed
-  useEffect(() => { if (unassigned.length > 0 && !dismissed) setSheet(true); }, [unassigned.length, dismissed]);
-  const close = () => { setSheet(false); useApp.getState().setSettings({ floorsPromptDismissed: true }); };
+  const { floors, unassigned: live } = useFloors();
+  // the house model decides many floors: wait until rooms.json has loaded (or failed) before saying a room has no floor (P1-11)
+  const load = useHouseRoomsStore((s) => s.load);
+  const settled = useHouseRoomsStore((s) => s.rooms !== null || s.error !== null);
+  useEffect(() => { void load(); }, [load]);
+  const unassigned = settled ? live : [];
+  // the sheet works on the list as it was when it opened: rows must not vanish while you pick
+  const [sheet, setSheet] = useState<LoxRoom[] | null>(null);
+  const open = () => setSheet(unassigned);
+  useEffect(() => { if (settled && unassigned.length > 0 && !dismissed) setSheet((cur) => cur ?? unassigned); }, [settled, unassigned.length, dismissed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const close = () => { setSheet(null); useApp.getState().setSettings({ floorsPromptDismissed: true }); };
   return (
     <>
       <PageHead title="Rooms" sub={`${model.rooms.length} rooms on ${floors.filter((f) => f.id !== 'OTHER').length} levels`} />
       {unassigned.length > 0 && (
-        <button className="alert-row" style={{ width: '100%' }} onClick={() => setSheet(true)} data-testid="assign-floors-cta">
+        <button className="alert-row" style={{ width: '100%' }} onClick={open} data-testid="assign-floors-cta">
           <Icon name="alert" />{unassigned.length} {unassigned.length === 1 ? 'room needs' : 'rooms need'} a floor. Assign floors
         </button>
       )}
@@ -56,7 +64,7 @@ export function Rooms() {
           </div>
         </section>
       ))}
-      {sheet && <AssignFloorsSheet rooms={unassigned.length ? unassigned : []} onClose={close} />}
+      {sheet && <AssignFloorsSheet rooms={sheet} onClose={close} />}
     </>
   );
 }
@@ -78,10 +86,12 @@ export function RoomPage() {
     }
     return [...m.values()].sort((a, b) => (a.order < 0 ? 50 : a.order) - (b.order < 0 ? 50 : b.order));
   }, [model, roomId]);
+  const { effective } = useHouseMapping();
+  const onPlan = [...effective.values()].some((l) => l.uuid === roomId);
   if (!room) return <><PageHead title="Room not found" back={{ to: '/rooms', label: 'Rooms' }} /><div className="empty"><h3>This room no longer exists</h3></div></>;
   return (
     <>
-      <PageHead title={room.name} sub={<SummaryChips s={s} />} back={{ to: '/rooms', label: 'Rooms' }} />
+      <PageHead title={displayRoomName(room.name)} sub={<span className="room-sub"><SummaryChips s={s} />{onPlan && <Link to={`/house?room=${room.uuid}`} className="show-on-plan" data-testid="show-on-plan"><Icon name="map" size={16} />Show on plan</Link>}</span>} back={{ to: '/rooms', label: 'Rooms' }} />
       {groups.map((g) => (
         <section className="section" key={g.name} style={{ marginTop: 'var(--s-5)' }}>
           <header><h2>{g.name}</h2></header>

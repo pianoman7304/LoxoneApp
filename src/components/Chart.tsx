@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import uPlot from 'uplot';
-import { useApp } from '../app/appStore';
 import { type ChartLine, buildChartData, isolatedPoints, xRangeOf, yIncrs, yRangeOf, yTickLabels } from '../lib/chart/chartData';
 import { formatDigits, formatValue } from '../lib/loxone/format';
+import { useThemeVersion } from '../lib/themeVersion';
 import type { Series } from '../lib/loxone/rollup';
 import type { ReferenceBand } from '../lib/loxone/statistics';
 
@@ -25,21 +25,6 @@ export interface ChartProps {
 
 const css = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || '#888';
 const alpha = (hex: string, a: string) => (/^#[0-9a-f]{6}$/i.test(hex) ? hex + a : hex);
-
-/** Re-renders when the in-app theme (data-theme) or the OS colour scheme changes, so canvas colours follow (F23). */
-function useThemeVersion(): number {
-  const theme = useApp((s) => s.settings.theme);
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const h = () => setN((x) => x + 1);
-    mq.addEventListener('change', h);
-    const mo = new MutationObserver(h);
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => { mq.removeEventListener('change', h); mo.disconnect(); };
-  }, []);
-  return n * 10 + (theme === 'system' ? 0 : theme === 'dark' ? 1 : 2);
-}
 
 /**
  * uPlot wrapper. Scrubbing, step lines for digital values, bars for per-interval consumption, min/max band,

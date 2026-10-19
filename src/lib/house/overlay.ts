@@ -7,18 +7,20 @@ import { isLightControl } from '../loxone/commands';
 import { type StateReader, describeControl, isLightOn } from '../loxone/controls';
 import { formatValue } from '../loxone/format';
 import { ircView } from '../loxone/irc';
-import type { LoxControl, StructureModel } from '../loxone/structure';
+import { openingsOf } from '../loxone/openings';
+import { isContactSensor } from '../loxone/openings';
+import type { LoxCategory, LoxControl, StructureModel } from '../loxone/structure';
 import type { LoxRoomRef } from './mapping';
 
-export type HouseMode = 'lights' | 'climate' | 'shading' | 'security';
+export type HouseMode = 'lights' | 'climate' | 'air' | 'shading' | 'security';
 export const HOUSE_MODES: { id: HouseMode; label: string }[] = [
-  { id: 'lights', label: 'Lights' }, { id: 'climate', label: 'Climate' }, { id: 'shading', label: 'Shading' }, { id: 'security', label: 'Security' },
+  { id: 'lights', label: 'Lights' }, { id: 'climate', label: 'Climate' }, { id: 'air', label: 'Air' }, { id: 'shading', label: 'Shading' }, { id: 'security', label: 'Security' },
 ];
 
 /** Semantic tint tokens; the renderers map them to CSS variables (2D) or hex (3D). */
 export type TintToken = 'on' | 'cold' | 'warm' | 'neutral' | 'band-1' | 'band-2' | 'band-3' | 'band-4' | 'band-5' | 'shade' | 'warn' | 'alert';
 
-export type BadgeIcon = 'bulb' | 'thermostat' | 'flame' | 'snow' | 'blinds' | 'window' | 'shield' | 'lock' | 'motion';
+export type BadgeIcon = 'bulb' | 'thermostat' | 'flame' | 'snow' | 'blinds' | 'window' | 'shield' | 'lock' | 'motion' | 'co2' | 'humidity';
 export interface Badge { icon: BadgeIcon; text: string; tone: 'neutral' | 'on' | 'warn' | 'alert' | 'moving' | 'cold' | 'warm'; /** little "A" dot for automatic blinds */ auto?: boolean }
 
 export interface RoomOverlay {
@@ -34,12 +36,16 @@ export interface RoomOverlay {
   pulse?: boolean;
   /** recent motion (security mode): a 3 s ring */
   ring?: boolean;
+  /** the mode's number for this room (lights on, degrees, ppm, % closed, openings): feeds the per-level summaries */
+  value?: number;
+  /** another model room of the same Loxone room carries the badge: this one only shows a lighter tint (P1-5d) */
+  linked?: boolean;
 }
 
 export interface OverlayInput {
   structure: StructureModel;
   read: StateReader;
-  modelRooms: { id: string; displayName: string }[];
+  modelRooms: { id: string; displayName: string; areaM2?: number }[];
   /** model room id -> linked Loxone room */
   mapping: ReadonlyMap<string, LoxRoomRef>;
   mode: HouseMode;
@@ -57,12 +63,17 @@ function lights(s: StructureModel, r: StateReader, ctrls: LoxControl[], name: st
   const base = { mapped: true, pulse: false };
   if (ls.length === 0) return { ...base, tint: null, intensity: 0, badge: null, aria: `${name}, no lights` };
   if (on === 0) return { ...base, tint: null, intensity: 0, badge: null, aria: `${name}, all ${ls.length === 1 ? 'light' : 'lights'} off` };
-  return { ...base, tint: 'on', intensity: 0.15 + 0.35 * (on / ls.length), badge: { icon: 'bulb', text: String(on), tone: 'on' }, aria: `${name}, ${on} of ${ls.length} ${ls.length === 1 ? 'light' : 'lights'} on` };
+  return { ...base, tint: 'on', intensity: 0.15 + 0.35 * (on / ls.length), badge: { icon: 'bulb', text: String(on), tone: 'on' }, value: on, aria: `${name}, ${on} of ${ls.length} ${ls.length === 1 ? 'light' : 'lights'} on` };
 }
 
 /** absolute bands for rooms without a room controller: < 18 / 18-20 / 20-23 / 23-25 / > 25 degrees */
 export function absoluteBand(t: number): TintToken {
   return t < 18 ? 'band-1' : t < 20 ? 'band-2' : t < 23 ? 'band-3' : t < 25 ? 'band-4' : 'band-5';
+}
+
+/** Relative to the target on the SAME ramp: <= -1.5 / -1.5..-0.5 / +-0.5 / +0.5..1.5 / >= +1.5 K. */
+export function relativeBand(delta: number): TintToken {
+  return delta <= -1.5 ? 'band-1' : delta < -0.5 ? 'band-2' : delta <= 0.5 ? 'band-3' : delta < 1.5 ? 'band-4' : 'band-5';
 }
 
 function climate(r: StateReader, ctrls: LoxControl[], name: string): RoomOverlay {
@@ -73,13 +84,13 @@ function climate(r: StateReader, ctrls: LoxControl[], name: string): RoomOverlay
     const fmt = irc.details?.format ?? '%.1f°';
     if (v.actual !== undefined) {
       const delta = v.target === undefined ? 0 : v.actual - v.target;
-      const tint: TintToken = Math.abs(delta) < 0.25 ? 'neutral' : delta < 0 ? 'cold' : 'warm';
+      const tint: TintToken = v.target === undefined ? absoluteBand(v.actual) : relativeBand(delta);
       const dir = v.prepare;
       const state = dir === 'heating' ? 'heating' : dir === 'cooling' ? 'cooling' : v.openWindow ? 'window open' : '';
       const text = formatValue(v.actual, fmt).text;
       return {
-        ...base, tint, intensity: tint === 'neutral' ? 0.25 : clamp01(0.2 + Math.abs(delta) / 3),
-        badge: { icon: dir === 'heating' ? 'flame' : dir === 'cooling' ? 'snow' : 'thermostat', text, tone: tint === 'cold' ? 'cold' : tint === 'warm' ? 'warm' : 'neutral' },
+        ...base, tint, intensity: 0.5, value: v.actual,
+        badge: { icon: dir === 'heating' ? 'flame' : dir === 'cooling' ? 'snow' : 'thermostat', text, tone: delta < -0.25 ? 'cold' : delta > 0.25 ? 'warm' : 'neutral' },
         aria: `${name}, ${text.replace('°', ' degrees')}${v.target !== undefined ? `, target ${formatValue(v.target, fmt).text.replace('°', '')}` : ''}${state ? `, ${state}` : ''}`,
       };
     }
@@ -88,9 +99,44 @@ function climate(r: StateReader, ctrls: LoxControl[], name: string): RoomOverlay
   if (temps.length) {
     const avg = temps.reduce((a, x) => a + x.d.value!, 0) / temps.length;
     const text = formatValue(avg, temps[0].c.details?.format ?? '%.1f°').text;
-    return { ...base, tint: absoluteBand(avg), intensity: 0.45, badge: { icon: 'thermostat', text, tone: 'neutral' }, aria: `${name}, ${text.replace('°', ' degrees')}` };
+    return { ...base, tint: absoluteBand(avg), intensity: 0.5, value: avg, badge: { icon: 'thermostat', text, tone: 'neutral' }, aria: `${name}, ${text.replace('°', ' degrees')}` };
   }
   return { ...base, tint: null, intensity: 0, badge: null, aria: `${name}, no temperature` };
+}
+
+/** CO2 bands (ppm): < 800 fresh, 800-1000 fine, 1000-1400 stuffy, > 1400 poor */
+export function co2Band(ppm: number): { tint: TintToken; word: string; tone: Badge['tone'] } {
+  return ppm < 800 ? { tint: 'neutral', word: 'fresh', tone: 'neutral' } : ppm < 1000 ? { tint: 'band-4', word: 'fine', tone: 'neutral' } : ppm < 1400 ? { tint: 'warn', word: 'stuffy', tone: 'warn' } : { tint: 'alert', word: 'poor', tone: 'alert' };
+}
+
+/** humidity: 40-60 % comfortable, 30-40 / 60-70 acceptable, otherwise too dry or too humid */
+export function humidityBand(pct: number): { tint: TintToken; word: string; tone: Badge['tone'] } {
+  return pct >= 40 && pct <= 60 ? { tint: 'neutral', word: 'comfortable', tone: 'neutral' } : pct >= 30 && pct <= 70 ? { tint: 'band-4', word: pct < 40 ? 'a bit dry' : 'a bit humid', tone: 'neutral' } : { tint: 'warn', word: pct < 30 ? 'too dry' : 'too humid', tone: 'warn' };
+}
+
+function air(r: StateReader, ctrls: LoxControl[], name: string): RoomOverlay {
+  const base = { mapped: true };
+  let co2: number | undefined, hum: number | undefined;
+  for (const c of ctrls) {
+    if (c.type === 'InfoOnlyAnalog') {
+      const d = describeControl(c, r);
+      if (d.sensor === 'co2' && d.value !== undefined) co2 = Math.max(co2 ?? 0, d.value);
+      else if (d.sensor === 'humidity' && d.value !== undefined) hum = d.value;
+    } else if (c.type === 'IRoomControllerV2') {
+      const v = ircView(c, r);
+      if (v.co2 !== undefined) co2 = Math.max(co2 ?? 0, v.co2);
+      if (v.humidity !== undefined && hum === undefined) hum = v.humidity;
+    }
+  }
+  if (co2 === undefined && hum === undefined) return { ...base, tint: null, intensity: 0, badge: null, aria: `${name}, no air sensor` };
+  const parts: string[] = [];
+  if (co2 !== undefined) parts.push(`${Math.round(co2)}`);
+  if (hum !== undefined) parts.push(`${Math.round(hum)}%`);
+  const c = co2 !== undefined ? co2Band(co2) : null, h = hum !== undefined ? humidityBand(hum) : null;
+  // CO2 decides the colour; the humidity colour counts only when it is worse than "comfortable" and CO2 is fine
+  const worst = c && c.tint !== 'neutral' ? c : h && h.tint !== 'neutral' ? h : c ?? h!;
+  const said = [co2 !== undefined ? `${Math.round(co2)} ppm CO2, ${c!.word}` : '', hum !== undefined ? `${Math.round(hum)} percent humidity, ${h!.word}` : ''].filter(Boolean).join('; ');
+  return { ...base, tint: worst.tint, intensity: worst.tint === 'neutral' ? 0.25 : 0.55, value: co2 ?? hum, badge: { icon: co2 !== undefined ? 'co2' : 'humidity', text: parts.join(' · '), tone: worst.tone }, aria: `${name}, ${said}` };
 }
 
 function shading(r: StateReader, ctrls: LoxControl[], name: string): RoomOverlay {
@@ -103,7 +149,7 @@ function shading(r: StateReader, ctrls: LoxControl[], name: string): RoomOverlay
   const pct = Math.round(closed);
   return {
     ...base, tint: pct > 2 ? 'shade' : null, intensity: pct > 2 ? clamp01(pct / 100) * 0.8 : 0, pulse: moving,
-    badge: { icon: 'blinds', text: `${pct}%`, tone: moving ? 'moving' : 'neutral', auto },
+    value: pct, badge: { icon: 'blinds', text: `${pct}%`, tone: moving ? 'moving' : 'neutral', auto },
     aria: `${name}, blinds ${pct} % closed${moving ? ', moving' : ''}${auto ? ', automatic' : ''}`,
   };
 }
@@ -113,44 +159,68 @@ export function alarmArmed(s: StructureModel, r: StateReader): boolean {
   return s.topLevelControls.some((c) => c.type === 'Alarm' && (r.num(c, 'armed') ?? 0) > 0);
 }
 
-function security(r: StateReader, ctrls: LoxControl[], name: string, armed: boolean): RoomOverlay {
+function security(r: StateReader, ctrls: LoxControl[], name: string, armed: boolean, catOf: (c: LoxControl) => LoxCategory | undefined): RoomOverlay {
   const base = { mapped: true };
-  const windows = ctrls.filter((c) => c.type === 'Window' && (r.num(c, 'position') ?? 0) > 0.01).length;
-  const gates = ctrls.filter((c) => c.type === 'Gate' && (r.num(c, 'position') ?? 0) > 0.01).length;
-  const open = windows + gates;
+  const o = openingsOf(ctrls, r, catOf);
+  const windows = o.windows + o.contacts, gates = o.gates, open = o.total;
   const motion = ctrls.some((c) => c.type === 'InfoOnlyDigital' && /bewegung|motion/i.test(c.name) && (r.num(c, 'active') ?? 0) > 0);
   const alarmHere = ctrls.some((c) => c.type === 'Alarm');
   const noun = gates && !windows ? (gates === 1 ? 'gate' : 'gates') : windows && !gates ? (windows === 1 ? 'window' : 'windows') : (open === 1 ? 'opening' : 'openings');
   if (open > 0) {
     const tone = armed ? 'alert' : 'warn';
-    return { ...base, tint: tone, intensity: armed ? 0.6 : 0.45, ring: motion, badge: { icon: 'window', text: `${open} open`, tone }, aria: `${name}, ${open} ${noun} open${armed ? ', alarm armed' : ''}${motion ? ', motion detected' : ''}` };
+    return { ...base, tint: tone, intensity: armed ? 0.6 : 0.45, ring: motion, value: open, badge: { icon: 'window', text: `${open} open`, tone }, aria: `${name}, ${open} ${noun} open${armed ? ', alarm armed' : ''}${motion ? ', motion detected' : ''}` };
   }
-  if (alarmHere) return { ...base, tint: null, intensity: 0, ring: motion, badge: { icon: 'lock', text: armed ? 'Armed' : 'Off', tone: armed ? 'on' : 'neutral' }, aria: `${name}, alarm ${armed ? 'armed' : 'disarmed'}${motion ? ', motion detected' : ''}` };
-  const hasOpenable = ctrls.some((c) => c.type === 'Window' || c.type === 'Gate');
-  return { ...base, tint: null, intensity: 0, ring: motion, badge: motion ? { icon: 'motion', text: 'Motion', tone: 'warn' } : null, aria: `${name}, ${hasOpenable ? `all ${windows === 0 && !ctrls.some((c) => c.type === 'Gate') ? 'windows' : 'openings'} closed` : 'nothing to monitor'}${motion ? ', motion detected' : ''}` };
+  if (alarmHere) return { ...base, tint: null, intensity: 0, ring: motion, value: 0, badge: { icon: 'lock', text: armed ? 'Armed' : 'Off', tone: armed ? 'on' : 'neutral' }, aria: `${name}, alarm ${armed ? 'armed' : 'disarmed'}${motion ? ', motion detected' : ''}` };
+  const hasOpenable = ctrls.some((c) => c.type === 'Window' || c.type === 'Gate' || c.type === 'WindowMonitor' || isContactSensor(c, catOf(c)));
+  return { ...base, tint: null, intensity: 0, ring: motion, value: 0, badge: motion ? { icon: 'motion', text: 'Motion', tone: 'warn' } : null, aria: `${name}, ${hasOpenable ? `all ${windows === 0 && !ctrls.some((c) => c.type === 'Gate') ? 'windows' : 'openings'} closed` : 'nothing to monitor'}${motion ? ', motion detected' : ''}` };
 }
 
 export function computeOverlay({ structure, read, modelRooms, mapping, mode }: OverlayInput): Record<string, RoomOverlay> {
   const out: Record<string, RoomOverlay> = {};
   const armed = mode === 'security' ? alarmArmed(structure, read) : false;
+  const catOf = (c: LoxControl) => structure.category(c);
   for (const m of modelRooms) {
     const lox = mapping.get(m.id);
     if (!lox) { out[m.id] = unmapped(m.displayName); continue; }
     const ctrls = structure.controlsInRoom(lox.uuid);
     const name = lox.name.trim();
-    out[m.id] = mode === 'lights' ? lights(structure, read, ctrls, name) : mode === 'climate' ? climate(read, ctrls, name) : mode === 'shading' ? shading(read, ctrls, name) : security(read, ctrls, name, armed);
+    out[m.id] = mode === 'lights' ? lights(structure, read, ctrls, name) : mode === 'climate' ? climate(read, ctrls, name) : mode === 'air' ? air(read, ctrls, name)
+      : mode === 'shading' ? shading(read, ctrls, name) : security(read, ctrls, name, armed, catOf);
+  }
+  // several model rooms linked to one Loxone room (Büro + Geräte): the badge appears once, on the largest; the others get a lighter tint
+  const byLox = new Map<string, { id: string; area: number }[]>();
+  for (const m of modelRooms) { const l = mapping.get(m.id); if (l) (byLox.get(l.uuid) ?? byLox.set(l.uuid, []).get(l.uuid)!).push({ id: m.id, area: m.areaM2 ?? 0 }); }
+  for (const group of byLox.values()) {
+    if (group.length < 2) continue;
+    const primary = [...group].sort((a, b) => b.area - a.area || a.id.localeCompare(b.id))[0];
+    for (const g of group) if (g.id !== primary.id) out[g.id] = { ...out[primary.id], badge: null, linked: true, intensity: out[primary.id].intensity * 0.6, pulse: false, ring: false, aria: `${modelRooms.find((m) => m.id === g.id)!.displayName}, same room as ${mapping.get(g.id)!.name.trim()}: ${out[primary.id].aria}` };
   }
   return out;
 }
 
 export interface LegendItem { token: TintToken | 'none'; label: string }
 
-export function legendFor(mode: HouseMode): { title: string; items: LegendItem[] } {
+export function legendFor(mode: HouseMode): { title: string; note?: string; items: LegendItem[] } {
   switch (mode) {
-    case 'lights': return { title: 'Lights', items: [{ token: 'on', label: 'Lights on (stronger = more)' }, { token: 'none', label: 'All off' }] };
-    case 'climate': return { title: 'Temperature vs. target', items: [{ token: 'cold', label: 'Colder than target' }, { token: 'neutral', label: 'On target' }, { token: 'warm', label: 'Warmer than target' }, { token: 'band-1', label: 'No controller: < 18°' }, { token: 'band-3', label: '20 – 23°' }, { token: 'band-5', label: '> 25°' }] };
+    case 'lights': return { title: 'Lights', items: [{ token: 'on', label: 'On (stronger = more)' }, { token: 'none', label: 'All off' }] };
+    case 'climate': return { title: 'Temperature', note: 'Relative to the target where a controller exists, otherwise absolute (18 / 20 / 23 / 25°)', items: [{ token: 'band-1', label: 'Very cold' }, { token: 'band-2', label: 'Cool' }, { token: 'band-3', label: 'On target' }, { token: 'band-4', label: 'Warm' }, { token: 'band-5', label: 'Very warm' }] };
+    case 'air': return { title: 'Air', note: 'CO₂ in ppm, humidity in %', items: [{ token: 'neutral', label: '< 800 fresh' }, { token: 'band-4', label: '800–1000' }, { token: 'warn', label: '1000–1400 stuffy' }, { token: 'alert', label: '> 1400 poor' }] };
     case 'shading': return { title: 'Blinds', items: [{ token: 'shade', label: 'Closed (darker = more)' }, { token: 'none', label: 'Open' }] };
-    case 'security': return { title: 'Openings', items: [{ token: 'warn', label: 'Open window or gate' }, { token: 'alert', label: 'Open while the alarm is armed' }, { token: 'none', label: 'All closed' }] };
+    case 'security': return { title: 'Openings', items: [{ token: 'warn', label: 'Window, door or gate open' }, { token: 'alert', label: 'Open while armed' }, { token: 'none', label: 'All closed' }] };
+  }
+}
+
+/** The per-level chip of the "All" overview ("OG · 2 on", "EG · 21.3°"), from the numbers of the level's rooms. */
+export function levelSummary(mode: HouseMode, overlays: Record<string, RoomOverlay>, roomIds: string[]): string {
+  const list = roomIds.map((id) => overlays[id]).filter((o): o is RoomOverlay => !!o && o.mapped && !o.linked);
+  const vals = list.flatMap((o) => (o.value !== undefined ? [o.value] : []));
+  const sum = vals.reduce((a, b) => a + b, 0);
+  switch (mode) {
+    case 'lights': return sum ? `${sum} ${sum === 1 ? 'light' : 'lights'} on` : 'lights off';
+    case 'climate': return vals.length ? `${(sum / vals.length).toFixed(1)}° avg` : 'no data';
+    case 'air': { const max = Math.max(...vals, 0); return vals.length ? (max > 100 ? `${Math.round(max)} ppm max` : `${Math.round(max)}%`) : 'no data'; }
+    case 'shading': return vals.length ? `${Math.round(sum / vals.length)}% closed` : 'no blinds';
+    case 'security': return sum ? `${sum} open` : 'all closed';
   }
 }
 
@@ -161,6 +231,7 @@ export function summaryLine(mode: HouseMode, overlays: Record<string, RoomOverla
   switch (mode) {
     case 'lights': return `Lights: ${n(list.filter((o) => o.tint === 'on').length, 'with lights on')}`;
     case 'climate': return `Climate: ${n(list.filter((o) => o.badge).length, 'with a temperature')}`;
+    case 'air': return `Air: ${n(list.filter((o) => o.badge).length, 'with an air sensor')}`;
     case 'shading': return `Shading: ${n(list.filter((o) => o.tint === 'shade').length, 'with closed blinds')}`;
     case 'security': return `Security: ${n(list.filter((o) => o.tint === 'warn' || o.tint === 'alert').length, 'with something open')}`;
   }

@@ -318,7 +318,7 @@ test.describe('real room names and floors (P0-7)', () => {
     await gotoTab(page, 'Rooms');
     await expect(page.getByTestId('floor-UG').getByText('Entrée')).toBeVisible();
     await expect(page.getByTestId('floor-EG').getByText('Entrée')).toHaveCount(0);
-    await expect(page.getByTestId('floor-EG').getByText('EG Wohnen')).toBeVisible();
+    await expect(page.getByTestId('floor-EG').getByText('Wohnen', { exact: true })).toBeVisible();
     await expect(page.getByTestId('floor-OG').getByText('Zimmer 1')).toBeVisible();
     await expect(page.getByTestId('floor-AUSSEN').getByText('Terrasse')).toBeVisible();
   });
@@ -487,7 +487,7 @@ test.describe('edge swipe scope (P0-8)', () => {
     await loginDemo(page);
     test.skip(!(await page.evaluate(() => 'ontouchstart' in window)), 'touch only');
     await gotoTab(page, 'Rooms');
-    await page.getByTestId('floor-EG').getByText('EG Wohnen').click();
+    await page.getByTestId('floor-EG').getByText('Wohnen', { exact: true }).click();
     await expect(page).toHaveURL(/\/rooms\/.+/);
     // mark an element as an exclusion zone and start the swipe on it
     await page.evaluate(() => { const d = document.createElement('div'); d.className = 'chips-scroll'; d.id = 'zone'; d.style.height = '40px'; document.body.appendChild(d); });
@@ -555,7 +555,7 @@ test.describe('phone layout (P0-5, P0-6)', () => {
     await loginDemo(page);
     test.skip(!(await page.evaluate(() => 'ontouchstart' in window)), 'touch only');
     await gotoTab(page, 'Rooms');
-    await page.getByTestId('floor-EG').getByText('EG Wohnen').click();
+    await page.getByTestId('floor-EG').getByText('Wohnen', { exact: true }).click();
     await expect(page).toHaveURL(/\/rooms\/.+/);
     await page.evaluate(() => {
       const mk = (type: string, x: number, y: number) => {

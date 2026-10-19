@@ -99,27 +99,43 @@ for (const vp of VIEWPORTS) {
     await page.waitForTimeout(1500);
     await shot('15', 'insights-co2-7d', { full: true });
 
-    // House: 2D plan per level, an overlay mode, the mapping screen, then the 3D scene (overview and peeled EG)
+    // House: 2D plan per level, an overlay mode, the mapping screen, then the 3D scene (all, EG and the climate overlay)
     await nav('House');
     await page.evaluate(() => { const st = JSON.parse(localStorage.getItem('lox.settings.v1') ?? '{}'); st.house = {}; localStorage.setItem('lox.settings.v1', JSON.stringify(st)); });
     for (const l of ['OG', 'EG', 'UG']) {
       await page.goto(`/house?e2e=1&renderer=2d&level=${l}`);
       await expect(page.getByTestId(`plan-${l}`)).toBeVisible();
       await page.waitForFunction(() => (window as any).__house?.ready);
-      await shot(`16${l === 'OG' ? 'a' : l === 'EG' ? 'b' : 'c'}`, `house-2d-${l.toLowerCase()}`, { full: true });
+      await shot(`16${l === 'OG' ? 'a' : l === 'EG' ? 'b' : 'c'}`, `house-2d-${l.toLowerCase()}`);
     }
     await page.goto('/house?e2e=1&renderer=2d&level=EG&mode=climate');
     await expect(page.getByTestId('plan-EG')).toBeVisible();
-    await shot('16d', 'house-2d-climate', { full: true });
+    await shot('16d', 'house-2d-climate');
+    await page.goto('/house?e2e=1&renderer=2d&level=EG&mode=air');
+    await expect(page.getByTestId('plan-EG')).toBeVisible();
+    await shot('16h', 'house-2d-air');
+    await page.goto('/house?e2e=1&renderer=2d');
+    await expect(page.getByTestId('plan-OG')).toBeVisible();
+    await shot('16i', 'house-2d-all');
     await page.goto('/house/map');
     await expect(page.getByTestId('map-summary')).toBeVisible();
-    await shot('16e', 'house-map', { full: true });
-    await page.goto('/house?e2e=1&renderer=3d');
+    await shot('16e', 'house-map');
+    await page.getByTestId('map-row-Room_EG_geraete').click();
+    await expect(page.getByTestId('link-sheet')).toBeVisible();
+    await shot('16j', 'house-link-sheet');
+    // 3D at dpr 2 with anti-aliasing (?hq=1): the shots show what a phone really renders
+    await page.goto('/house?e2e=1&hq=1&renderer=3d');
     await page.waitForFunction(() => (window as any).__house?.ready === true, undefined, { timeout: 60_000 });
-    await shot('16f', 'house-3d-overview', { full: true });
-    await page.getByRole('group', { name: 'Level' }).getByRole('button', { name: 'EG', exact: true }).click();
     await page.waitForTimeout(800);
-    await shot('16g', 'house-3d-eg-peeled', { full: true });
+    await shot('16f', 'house-3d-overview');
+    await page.goto('/house?e2e=1&hq=1&renderer=3d&level=EG');
+    await page.waitForFunction(() => (window as any).__house?.ready === true, undefined, { timeout: 60_000 });
+    await page.waitForTimeout(1000);
+    await shot('16g', 'house-3d-eg-peeled');
+    await page.goto('/house?e2e=1&hq=1&renderer=3d&level=EG&mode=climate');
+    await page.waitForFunction(() => (window as any).__house?.ready === true, undefined, { timeout: 60_000 });
+    await page.waitForTimeout(1000);
+    await shot('16k', 'house-3d-eg-climate');
     await page.goto('/settings');
     await shot('17', 'settings', { full: true });
 
@@ -140,6 +156,13 @@ for (const vp of VIEWPORTS) {
     await loginDemo(dpage);
     await settle(dpage);
     await dpage.screenshot({ path: path.join(OUT, `${vp.name}-20-home-dark.png`), fullPage: false });
+    await dpage.goto('/house?e2e=1&hq=1&renderer=3d&level=EG');
+    await dpage.waitForFunction(() => (window as any).__house?.ready === true, undefined, { timeout: 60_000 });
+    await dpage.waitForTimeout(1200);
+    await dpage.screenshot({ path: path.join(OUT, `${vp.name}-22-house-3d-dark.png`), fullPage: false });
+    await dpage.goto('/house?e2e=1&renderer=2d&level=EG');
+    await dpage.waitForFunction(() => (window as any).__house?.ready);
+    await dpage.screenshot({ path: path.join(OUT, `${vp.name}-23-house-2d-dark.png`), fullPage: false });
     await dpage.goto('/insights');
     await expect(dpage.getByTestId('chart-card').first().locator('canvas')).toBeVisible({ timeout: 25_000 });
     await dpage.waitForTimeout(1500);

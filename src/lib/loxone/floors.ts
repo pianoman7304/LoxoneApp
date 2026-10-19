@@ -23,7 +23,7 @@ const WORDS: Record<string, FloorId> = {
   keller: 'UG', waschkueche: 'UG', technik: 'UG', fitness: 'UG', hobbyraum: 'UG', werkstatt: 'UG', weinkeller: 'UG', hallenbad: 'UG', sauna: 'UG',
   dampfdusche: 'UG', pool: 'UG', velo: 'UG', lueftung: 'UG', garage: 'UG', heizung: 'UG',
   // EG
-  wohnzimmer: 'EG', wohnen: 'EG', kueche: 'EG', esszimmer: 'EG', essen: 'EG', eingang: 'EG', entree: 'EG', buero: 'EG', geraete: 'EG', garderobe: 'EG',
+  wohnzimmer: 'EG', wohnen: 'EG', kueche: 'EG', esszimmer: 'EG', essen: 'EG', eingang: 'EG', entree: 'UG', buero: 'EG', geraete: 'EG', garderobe: 'EG',
   gaderobe: 'EG', reduit: 'EG', wintergarten: 'EG', gaeste: 'EG',
   // OG
   schlafzimmer: 'OG', eltern: 'OG', kinderzimmer: 'OG', zimmer: 'OG', bad: 'OG', waschen: 'OG', flur: 'OG', ankleide: 'OG', galerie: 'OG', gaestezimmer: 'OG', balkon: 'OG', dusche: 'OG',

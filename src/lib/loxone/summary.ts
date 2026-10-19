@@ -1,3 +1,4 @@
+import { isContactSensor, openingsOf, windowsOpen } from './openings';
 import { type StateReader, describeControl, isLightOn } from './controls';
 import { isLightControl } from './commands';
 import { formatValue } from './format';
@@ -24,7 +25,7 @@ export function roomSummary(model: StructureModel, roomUuid: string, r: StateRea
     if (isLightControl(c, model.category(c))) {
       s.lightsTotal++;
       if (c.type === 'LightControllerV2' ? isLightOn(c, r) : (r.num(c, c.type === 'Dimmer' ? 'position' : 'active') ?? 0) > 0) s.lightsOn++;
-    } else if (c.type === 'Window' && (r.num(c, 'position') ?? 0) > 0.01) s.windowsOpen++;
+    } else if (c.type === 'Window' || c.type === 'WindowMonitor' || isContactSensor(c, model.category(c))) s.windowsOpen += windowsOpen(openingsOf([c], r, (x) => model.category(x)));
     else if (c.type === 'Jalousie' && (r.num(c, 'position') ?? 0) > 0.5) s.blindsClosed++;
     else if (c.type === 'InfoOnlyAnalog') {
       const d = describeControl(c, r);
@@ -51,7 +52,7 @@ export function houseAlerts(model: StructureModel, r: StateReader): HouseAlert[]
   for (const c of model.topLevelControls) {
     const room = model.roomName(c);
     if (c.type === 'Alarm' && (r.num(c, 'level') ?? 0) > 0) out.push({ id: c.uuidAction, level: 'alert', text: `Alarm triggered (${c.name})`, control: c });
-    else if (c.type === 'Window' && (r.num(c, 'position') ?? 0) > 0.01) out.push({ id: c.uuidAction, level: 'info', text: `${c.name} is open`, control: c });
+    else if ((c.type === 'Window' || c.type === 'WindowMonitor' || isContactSensor(c, model.category(c))) && windowsOpen(openingsOf([c], r, (x) => model.category(x))) > 0) out.push({ id: c.uuidAction, level: 'info', text: `${c.name} is open`, control: c });
     else if (c.type === 'Gate' && (r.num(c, 'position') ?? 0) > 0.01) out.push({ id: c.uuidAction, level: 'info', text: `${c.name} is open`, control: c });
     else if (c.type === 'InfoOnlyAnalog') {
       const d = describeControl(c, r);

@@ -6,6 +6,7 @@ import { useDerived } from '../../app/hooks';
 import { type Capabilities, type Renderer, decideRenderer, detectCapabilities } from '../../lib/house/capability';
 import type { LoxRoomRef } from '../../lib/house/mapping';
 import { type HouseMode, type RoomOverlay, computeOverlay } from '../../lib/house/overlay';
+import { displayRoomName } from '../../lib/house/names';
 import type { Level, ModelRoom } from '../../lib/house/rooms';
 
 export const TINT_VAR: Record<string, string> = {
@@ -46,6 +47,8 @@ export interface HouseData {
   renderer: Renderer;
   rendererPref: 'auto' | '3d' | '2d';
   e2e: boolean;
+  /** `?hq=1` (review shots): the 3D scene renders at dpr 2 with anti-aliasing even in test mode */
+  hq: boolean;
 }
 
 /** Everything the House screens share: mapping, live overlays, controls, renderer decision. */
@@ -55,18 +58,26 @@ export function useHouseData(): HouseData {
   const [sp] = useSearchParams();
   const { modelRooms, effective } = useHouseMapping();
   const e2e = sp.get('e2e') === '1';
+  const hq = sp.get('hq') === '1';
   const q = sp.get('renderer');
   const rendererPref = q === '2d' || q === '3d' ? q : house.renderer;
-  const mode = (['lights', 'climate', 'shading', 'security'] as const).find((m) => m === sp.get('mode')) ?? house.mode;
+  const mode = (['lights', 'climate', 'air', 'shading', 'security'] as const).find((m) => m === sp.get('mode')) ?? house.mode;
   const level = (['all', 'UG', 'EG', 'OG'] as const).find((l) => l === sp.get('level')) ?? house.level;
 
   const controls = useMemo(() => [...effective.values()].flatMap((l) => model.controlsInRoom(l.uuid)).concat(model.topLevelControls.filter((c) => c.type === 'Alarm')), [effective, model]);
-  const overlays = useDerived(controls, (read) => (modelRooms ? computeOverlay({ structure: model, read, modelRooms: modelRooms.map((m) => ({ id: m.id, displayName: m.displayName })), mapping: effective, mode }) : {}), [modelRooms, effective, mode]);
+  const overlays = useDerived(controls, (read) => (modelRooms ? computeOverlay({ structure: model, read, modelRooms: modelRooms.map((m) => ({ id: m.id, displayName: m.displayName, areaM2: m.areaM2 })), mapping: effective, mode }) : {}), [modelRooms, effective, mode]);
 
   const caps = useMemo<Capabilities>(() => detectCapabilities(house.perfFallback), [house.perfFallback]);
   const renderer = decideRenderer(caps, rendererPref);
-  const label = useCallback((id: string) => (effective.get(id)?.name ?? modelRooms?.find((m) => m.id === id)?.displayName ?? id).trim(), [effective, modelRooms]);
-  return { modelRooms, effective, overlays, label, mode, level, renderer, rendererPref, e2e };
+  // the Loxone name (trimmed, level prefix stripped) when the link is 1:1; with several model rooms on one Loxone room each keeps its own name
+  const label = useCallback((id: string) => {
+    const lox = effective.get(id);
+    const own = modelRooms?.find((m) => m.id === id)?.displayName ?? id;
+    if (!lox) return displayRoomName(own);
+    const shared = [...effective.values()].filter((l) => l.uuid === lox.uuid).length > 1;
+    return displayRoomName(shared ? own : lox.name);
+  }, [effective, modelRooms]);
+  return { modelRooms, effective, overlays, label, mode, level, renderer, rendererPref, e2e, hq };
 }
 
 export interface RoomActions {

@@ -1,49 +1,94 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useApp } from '../../app/appStore';
 import { useDerived } from '../../app/hooks';
 import { Icon } from '../../components/Icon';
-import { PageHead } from '../../components/PageHead';
 import { guessFloor } from '../../lib/loxone/floors';
-import { HOUSE_MODES, type HouseMode, needsMappingOnboarding, summaryLine } from '../../lib/house/overlay';
+import { HOUSE_MODES, type HouseMode, levelSummary, needsMappingOnboarding, summaryLine } from '../../lib/house/overlay';
 import { LEVELS, type Level, type ModelRoom } from '../../lib/house/rooms';
 import { formatValue } from '../../lib/loxone/format';
 import { describeControl } from '../../lib/loxone/controls';
-import { FloorPlan2D } from './FloorPlan2D';
+import { isContactSensor, openingsOf, windowsOpen } from '../../lib/loxone/openings';
+import { FloorPlan2D, type ZoomApi } from './FloorPlan2D';
 import { type HouseApi, publishHouseApi } from './houseApi';
 import { OverlayLegend } from './OverlayLegend';
 import { planOrder, useHouseData, useRoomActions } from './useHouse';
+import { LinkRoomSheet } from './LinkRoomSheet';
+import type { SceneControl } from './HouseScene';
 
 // The 3D scene (three + react-three-fiber + drei) is its own chunk, fetched only when /house chooses 3D.
 const HouseScene = lazy(() => import('./HouseScene'));
 
 const LEVEL_OPTS: { id: 'all' | Level; label: string }[] = [{ id: 'all', label: 'All' }, { id: 'OG', label: 'OG' }, { id: 'EG', label: 'EG' }, { id: 'UG', label: 'UG' }];
 
-function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string }[]; onChange(v: T): void }) {
+function Seg<T extends string>({ label, value, options, onChange, className }: { label: string; value: T; options: { id: T; label: string }[]; onChange(v: T): void; className?: string }) {
   return (
-    <div className="seg" role="group" aria-label={label}>
+    <div className={`seg${className ? ` ${className}` : ''}`} role="group" aria-label={label}>
       {options.map((o) => <button key={o.id} aria-pressed={value === o.id} onClick={() => onChange(o.id)}>{o.label}</button>)}
     </div>
   );
 }
 
+function useMedia(q: string): boolean {
+  const [m, setM] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(q).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(q);
+    if (!mq) return;
+    const h = () => setM(mq.matches);
+    h();
+    mq.addEventListener('change', h);
+    return () => mq.removeEventListener('change', h);
+  }, [q]);
+  return m;
+}
+
+/** The stage fills exactly the space between the controls and the tab bar: no scroll trap, no dead space (P0-6a, R2-13). */
+function useStageFit(topRef: React.RefObject<HTMLElement | null>, stageRef: React.RefObject<HTMLElement | null>): number | null {
+  const [h, setH] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = stageRef.current;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      const tab = document.querySelector('.tabbar');
+      const tabH = tab && getComputedStyle(tab).display !== 'none' ? tab.getBoundingClientRect().height : 0;
+      const next = Math.floor(window.innerHeight - top - tabH - 8);
+      setH(Math.min(900, Math.max(300, next)));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (topRef.current) ro.observe(topRef.current);
+    // anything above the page (the connection banner) moves the stage too
+    const main = document.querySelector('.main');
+    if (main) ro.observe(main);
+    const mo = new MutationObserver(measure);
+    if (main) mo.observe(main, { childList: true });
+    document.fonts?.ready.then(measure).catch(() => undefined);
+    window.addEventListener('resize', measure);
+    window.visualViewport?.addEventListener('resize', measure);
+    return () => { ro.disconnect(); mo.disconnect(); window.removeEventListener('resize', measure); window.visualViewport?.removeEventListener('resize', measure); };
+  }, [topRef, stageRef]);
+  return h;
+}
+
 function GlobalChips({ onMode }: { onMode(m: HouseMode): void }) {
   const model = useApp((s) => s.model)!;
-  const relevant = useMemo(() => model.topLevelControls.filter((c) => c.type === 'Alarm' || c.type === 'Window' || (c.type === 'InfoOnlyAnalog' && /temp/i.test(c.name) && guessFloor(model.roomName(c) ?? '') === 'AUSSEN')), [model]);
+  const relevant = useMemo(() => model.topLevelControls.filter((c) => c.type === 'Alarm' || c.type === 'Window' || c.type === 'WindowMonitor' || isContactSensor(c, model.category(c)) || (c.type === 'InfoOnlyAnalog' && /temp/i.test(c.name) && guessFloor(model.roomName(c) ?? '') === 'AUSSEN')), [model]);
   const st = useDerived(relevant, (r) => {
     let windows = 0, outside: string | undefined, alarm: { text: string; tone: string } | undefined;
     for (const c of relevant) {
-      if (c.type === 'Window' && (r.num(c, 'position') ?? 0) > 0.01) windows++;
+      if (c.type === 'Window' || c.type === 'WindowMonitor' || isContactSensor(c, model.category(c))) windows += windowsOpen(openingsOf([c], r, (x) => model.category(x)));
       else if (c.type === 'Alarm') { const d = describeControl(c, r); alarm = { text: d.primary, tone: d.tone === 'alert' ? 'alert' : d.active ? 'on' : '' }; }
       else if (c.type === 'InfoOnlyAnalog' && !outside) { const d = describeControl(c, r); if (d.value !== undefined) outside = formatValue(d.value, c.details?.format ?? '%.1f°').text; }
     }
     return { windows, outside, alarm };
   });
+  // a 3-column grid of two-line chips: the text wraps, it is never cut
   return (
-    <div className="status-strip" data-testid="house-chips">
-      {st.alarm && <button className="status-chip" data-tone={st.alarm.tone} onClick={() => onMode('security')}><Icon name="shield" /><span><span className="lbl">Alarm </span>{st.alarm.text}</span></button>}
-      {st.outside && <button className="status-chip" onClick={() => onMode('climate')}><Icon name="temp" /><span><span className="lbl">Outside </span>{st.outside}</span></button>}
-      <button className="status-chip" data-tone={st.windows ? 'warn' : undefined} onClick={() => onMode('security')}><Icon name="window" /><span><span className="lbl">Windows </span>{st.windows ? `${st.windows} open` : 'closed'}</span></button>
+    <div className="house-chips" data-testid="house-chips">
+      {st.alarm && <button className="hchip" data-tone={st.alarm.tone} onClick={() => onMode('security')}><Icon name="shield" /><span><span className="lbl">Alarm</span><b>{st.alarm.text}</b></span></button>}
+      {st.outside && <button className="hchip" onClick={() => onMode('climate')}><Icon name="temp" /><span><span className="lbl">Outside</span><b>{st.outside}</b></span></button>}
+      <button className="hchip" data-tone={st.windows ? 'warn' : undefined} onClick={() => onMode('security')}><Icon name="window" /><span><span className="lbl">Windows</span><b>{st.windows ? `${st.windows} open` : 'closed'}</b></span></button>
     </div>
   );
 }
@@ -74,11 +119,32 @@ function RoomList({ rooms, overlays, label, onOpen, onFocus, visible, mode }: { 
   );
 }
 
+/** The overlay mode: a segmented control on wide screens, a menu button on a phone where five modes do not fit next to the levels (P0-6c). */
+function ModeControl({ mode, onChange, narrow }: { mode: HouseMode; onChange(m: HouseMode): void; narrow: boolean }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => { if (!open) return; const k = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [open]);
+  if (!narrow) return <Seg label="Overlay" value={mode} options={HOUSE_MODES} onChange={onChange} className="mode-seg" />;
+  const cur = HOUSE_MODES.find((m) => m.id === mode)!;
+  return (
+    <div className="menu-wrap" role="group" aria-label="Overlay">
+      <button className="mode-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid="mode-menu">{cur.label}<Icon name="chevron" size={14} /></button>
+      {open && (
+        <div className="menu" role="menu" onClick={() => setOpen(false)}>
+          {HOUSE_MODES.map((m) => <button key={m.id} role="menuitemradio" aria-checked={m.id === mode} className="menu-item" onClick={() => onChange(m.id)}>{m.label}</button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function House() {
   const data = useHouseData();
   const model = useApp((s) => s.model)!;
   const surroundings = useApp((s) => s.settings.house.surroundings);
-  const wide = typeof window !== 'undefined' && window.innerWidth >= 900;
+  const style = useApp((s) => s.settings.house.style);
+  const wide = useMedia('(min-width: 900px)');
+  const narrow = useMedia('(max-width: 599px)');
+  const touch = useMedia('(pointer: coarse)');
   const setHouse = useApp((s) => s.setHouse);
   const actions = useRoomActions(data.effective);
   const [menu, setMenu] = useState(false);
@@ -87,23 +153,53 @@ export function House() {
   const [resetTick, setResetTick] = useState(0);
   const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null);
   const [announce, setAnnounce] = useState('');
-  const { modelRooms, overlays, mode, level, renderer, e2e } = data;
-  const [sp] = useSearchParams();
+  const [sessionSlow, setSessionSlow] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+  const [legendH, setLegendH] = useState(36);
+  const { modelRooms, overlays, mode, level, e2e, hq } = data;
+  const renderer = sessionSlow && data.rendererPref !== '3d' ? '2d' : data.renderer;
+  const [sp, setSp] = useSearchParams();
   const forceSlow = sp.get('forceSlow') === '1';
   const projectRef = useRef<HouseApi['project']>(() => null);
+  const zoomRef = useRef<ZoomApi | null>(null);
+  const sceneCtl = useRef<SceneControl | null>(null);
+  const topRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const legendRef = useRef<HTMLDivElement>(null);
+  const stageH = useStageFit(topRef, stageRef);
 
   const visibleRooms = useMemo(() => (modelRooms ?? []).filter((r) => level === 'all' || r.level === level), [modelRooms, level]);
   const onboarding = needsMappingOnboarding(model, data.effective) && !!modelRooms;
 
-  // mode / level change: announce a one-line summary
+  // /house?room=<loxone room uuid>: show that room on the plan (its level, centred, highlighted) (P1-5e)
+  const deepRoom = sp.get('room');
+  const deepTarget = useMemo(() => {
+    if (!deepRoom || !modelRooms) return null;
+    const ids = modelRooms.filter((r) => data.effective.get(r.id)?.uuid === deepRoom || r.id === deepRoom);
+    return ids.sort((a, b) => b.areaM2 - a.areaM2)[0] ?? null;
+  }, [deepRoom, modelRooms, data.effective]);
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!deepTarget || handled.current === deepTarget.id) return;
+    handled.current = deepTarget.id;
+    setHouse({ level: deepTarget.level });
+  }, [deepTarget, setHouse]);
+  const pinned = deepTarget && (level === deepTarget.level) ? deepTarget.id : null;
+
   useEffect(() => { setAnnounce(summaryLine(mode, overlays, visibleRooms.map((r) => r.id))); }, [mode, level]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Esc resets the view
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !actions.unmapped) { setMenu(false); setResetTick((n) => n + 1); } };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [actions.unmapped]);
+
+  useEffect(() => {
+    if (!legendRef.current) return;
+    const ro = new ResizeObserver(() => setLegendH(Math.ceil(legendRef.current?.getBoundingClientRect().height ?? 36)));
+    ro.observe(legendRef.current);
+    return () => ro.disconnect();
+  }, [renderer, modelRooms]);
 
   // test hook (2D); the 3D scene publishes its own
   useEffect(() => {
@@ -112,78 +208,86 @@ export function House() {
     return () => publishHouseApi(null);
   }, [e2e, renderer, modelRooms]);
 
+  /** `frame-time` is the device's fault and is remembered; a slow first frame (download, decode) only skips 3D for this visit */
   const onSlow = useCallback((reason: string) => {
-    setHouse({ perfFallback: true });
+    if (reason === 'frame-time' || reason === 'forced') setHouse({ perfFallback: true }); else setSessionSlow(true);
     useApp.getState().toast('Switched to the 2D plan for speed', 'info');
     console.info('house: perf probe failed', reason);
   }, [setHouse]);
 
+  const setLevel = useCallback((l: 'all' | Level) => { setHouse({ level: l }); if (sp.get('room')) { const n = new URLSearchParams(sp); n.delete('room'); setSp(n, { replace: true }); } }, [setHouse, sp, setSp]);
   const planProps = {
-    overlays, label: data.label, mode, highlightId: actions.highlight, focusId, onOpen: actions.open, resetTick,
+    overlays, label: data.label, mode, highlightId: actions.highlight, focusId: focusId ?? pinned, onOpen: actions.open, resetTick,
     onHover: (id: string | null, e?: React.PointerEvent) => setHover(id && e && e.pointerType === 'mouse' ? { id, x: e.clientX, y: e.clientY } : null),
   };
-
-  const setLevel = (l: 'all' | Level) => setHouse({ level: l });
   const unmappedRoom = modelRooms?.find((r) => r.id === actions.unmapped);
+  const summaries = useMemo(() => Object.fromEntries(LEVELS.map((l) => [l, levelSummary(mode, overlays, (modelRooms ?? []).filter((r) => r.level === l).map((r) => r.id))])) as Record<Level, string>, [mode, overlays, modelRooms]);
+  const canZoom = renderer === '2d' && level !== 'all';
 
   return (
-    <>
-      <PageHead title="House" sub={renderer === '3d' ? '3D view' : 'Floor plan'} />
-      <GlobalChips onMode={(m) => setHouse({ mode: m })} />
-      {onboarding && (
-        <div className="panel onboarding" data-testid="map-onboarding">
-          <h3>Link your rooms</h3>
-          <p className="note">Most Loxone rooms are not linked to the model yet. It takes about two minutes and makes every room tappable.</p>
-          <Link to="/house/map" className="btn primary" style={{ marginTop: 'var(--s-3)' }}>Link rooms</Link>
-        </div>
-      )}
-      <div className="house-controls">
-        <Seg label="Level" value={level} options={LEVEL_OPTS} onChange={setLevel} />
-        <Seg label="Overlay" value={mode} options={HOUSE_MODES} onChange={(m) => setHouse({ mode: m })} />
-        <div className="menu-wrap">
-          <button className="icon-btn" aria-label="More" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)} data-testid="house-menu"><Icon name="more" /></button>
-          {menu && (
-            <div className="menu" role="menu" onClick={() => setMenu(false)}>
-              <Link to="/house/map" role="menuitem" className="menu-item"><Icon name="map" />Map rooms</Link>
-              <button role="menuitem" className="menu-item" aria-pressed={renderer === '2d'} onClick={() => setHouse({ renderer: '2d' })}><Icon name="rooms" />2D plan</button>
-              <button role="menuitem" className="menu-item" aria-pressed={renderer === '3d'} onClick={() => setHouse({ renderer: '3d', perfFallback: false })}><Icon name="cube" />3D view</button>
-              <button role="menuitem" className="menu-item" onClick={() => setHouse({ renderer: 'auto', perfFallback: false })}><Icon name="reset" />Automatic</button>
-              {wide && renderer === '3d' && <button role="menuitem" className="menu-item" aria-pressed={surroundings} onClick={() => setHouse({ surroundings: !surroundings })}><Icon name="map" />Surroundings</button>}
-              <button role="menuitem" className="menu-item" aria-pressed={showList} onClick={() => setShowList((s) => !s)}><Icon name="list" />{showList ? 'Hide' : 'Show'} room list</button>
+    <div className="house-page">
+      <div className="house-top" ref={topRef}>
+        <div className="house-head">
+          <h1>House</h1>
+          <Seg label="Level" value={level} options={LEVEL_OPTS} onChange={setLevel} className="level-seg" />
+          <ModeControl mode={mode} onChange={(m) => setHouse({ mode: m })} narrow={narrow} />
+          {canZoom && !touch && (
+            <div className="zoom-pill" role="group" aria-label="Zoom">
+              <button className="icon-btn sm" aria-label="Zoom in" onClick={() => zoomRef.current?.zoomIn()}><Icon name="zoomin" /></button>
+              <button className="icon-btn sm" aria-label="Zoom out" onClick={() => zoomRef.current?.zoomOut()} disabled={!zoomed}><Icon name="zoomout" /></button>
+              <button className="icon-btn sm" aria-label="Reset zoom" onClick={() => zoomRef.current?.reset()} disabled={!zoomed}><Icon name="reset" /></button>
             </div>
           )}
+          <div className="menu-wrap">
+            <button className="icon-btn" aria-label="More" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)} data-testid="house-menu"><Icon name="more" /></button>
+            {menu && (
+              <div className="menu" role="menu" onClick={() => setMenu(false)}>
+                <Link to="/house/map" role="menuitem" className="menu-item"><Icon name="map" />Map rooms</Link>
+                <button role="menuitem" className="menu-item" aria-pressed={renderer === '2d'} onClick={() => setHouse({ renderer: '2d' })}><Icon name="rooms" />2D plan</button>
+                <button role="menuitem" className="menu-item" aria-pressed={renderer === '3d'} onClick={() => { setSessionSlow(false); setHouse({ renderer: '3d', perfFallback: false }); }}><Icon name="cube" />3D view</button>
+                <button role="menuitem" className="menu-item" onClick={() => { setSessionSlow(false); setHouse({ renderer: 'auto', perfFallback: false }); }}><Icon name="reset" />Automatic</button>
+                {renderer === '3d' && (
+                  <>
+                    <div className="menu-label">Camera</div>
+                    {(['overview', 'street', 'garden'] as const).map((k) => <button key={k} role="menuitem" className="menu-item" onClick={() => sceneCtl.current?.goTo(k)}><Icon name="cube" />{k[0].toUpperCase() + k.slice(1)}</button>)}
+                    <div className="menu-label">Style</div>
+                    <button role="menuitemradio" aria-checked={style === 'model'} className="menu-item" onClick={() => setHouse({ style: 'model' })}>Model</button>
+                    <button role="menuitemradio" aria-checked={style === 'realistic'} className="menu-item" onClick={() => setHouse({ style: 'realistic' })}>Realistic</button>
+                  </>
+                )}
+                {wide && renderer === '3d' && <button role="menuitem" className="menu-item" aria-pressed={surroundings} onClick={() => setHouse({ surroundings: !surroundings })}><Icon name="map" />Surroundings</button>}
+                {canZoom && zoomed && <button role="menuitem" className="menu-item" onClick={() => zoomRef.current?.reset()}><Icon name="reset" />Reset zoom</button>}
+                <button role="menuitem" className="menu-item" aria-pressed={showList} onClick={() => setShowList((s) => !s)}><Icon name="list" />{showList ? 'Hide' : 'Show'} room list</button>
+              </div>
+            )}
+          </div>
         </div>
+        <GlobalChips onMode={(m) => setHouse({ mode: m })} />
+        {onboarding && (
+          <div className="onboarding-row" data-testid="map-onboarding">
+            <span>Link your rooms to make them tappable</span>
+            <Link to="/house/map" className="btn primary sm">Link rooms</Link>
+          </div>
+        )}
       </div>
 
-      {!modelRooms ? <div className="skeleton house-skeleton" /> : renderer === '3d' ? (
-        <div className="house-stage" data-testid="house-3d" data-renderer="3d">
-          <Suspense fallback={<div className="plan-loading"><FloorPlan2D {...planProps} rooms={modelRooms} level={level === 'all' ? 'EG' : level} controls={false} /><span className="plan-loading-note">Loading 3D…</span></div>}>
-            <HouseScene {...planProps} rooms={modelRooms} level={level} setLevel={setLevel} e2e={e2e} forceSlow={forceSlow} onSlow={onSlow} surroundings={wide && surroundings} />
+      <div className="house-stage" ref={stageRef} style={stageH ? { height: stageH } : undefined} data-testid={renderer === '3d' ? 'house-3d' : 'house-2d'} data-renderer={renderer} data-level={level}>
+        {!modelRooms ? <div className="skeleton house-skeleton" /> : renderer === '3d' ? (
+          <Suspense fallback={<div className="plan-loading"><FloorPlan2D {...planProps} rooms={modelRooms} level={level === 'all' ? 'EG' : level} /><span className="plan-loading-note">Loading 3D…</span></div>}>
+            <HouseScene {...planProps} rooms={modelRooms} level={level} setLevel={setLevel} e2e={e2e} hq={hq} forceSlow={forceSlow} onSlow={onSlow} surroundings={wide && surroundings} style={style}
+              ctlRef={sceneCtl} insets={{ top: 8, bottom: legendH + 10, left: 0, right: 0 }} summaries={summaries} />
           </Suspense>
-        </div>
-      ) : (
-        <div className="house-stage plan" data-testid="house-2d" data-renderer="2d">
-          <FloorPlan2D {...planProps} rooms={modelRooms} level={level} onReady={(p) => { projectRef.current = p; }} />
-        </div>
-      )}
-      <OverlayLegend mode={mode} />
+        ) : (
+          <FloorPlan2D {...planProps} rooms={modelRooms} level={level} onPickLevel={(l) => setLevel(l)} zoomRef={zoomRef} onZoomed={setZoomed} onReady={(p) => { projectRef.current = p; }} />
+        )}
+        {modelRooms && zoomed && renderer === '2d' && touch && <button className="reset-view" onClick={() => zoomRef.current?.reset()}>Reset view</button>}
+        {modelRooms && <OverlayLegend mode={mode} legendRef={legendRef} />}
+      </div>
       {modelRooms && <RoomList rooms={modelRooms} overlays={overlays} label={data.label} onOpen={actions.open} onFocus={setFocusId} visible={showList} mode={mode} />}
       <div className="sr-only" aria-live="polite" data-testid="house-announce">{announce}</div>
       {hover && overlays[hover.id] && <div className="house-tip" style={{ left: hover.x + 14, top: hover.y + 14 }} role="tooltip">{overlays[hover.id].aria}</div>}
 
-      {unmappedRoom && (
-        <div className="confirm-back" role="presentation" onClick={actions.closeUnmapped}>
-          <div className="confirm" role="dialog" aria-modal="true" aria-label="Room not linked" onClick={(e) => e.stopPropagation()} data-testid="unmapped-sheet">
-            <h3>Not linked</h3>
-            <p className="note">“{unmappedRoom.displayName}” is not linked to a Loxone room.</p>
-            <div className="btn-row">
-              <button className="btn primary" onClick={() => actions.linkNow(unmappedRoom.id)} data-testid="link-now">Link now</button>
-              <button className="btn" onClick={() => actions.notLoxone(unmappedRoom.id)} data-testid="not-loxone">Not a Loxone room</button>
-            </div>
-            <button className="btn" onClick={actions.closeUnmapped}>Cancel</button>
-          </div>
-        </div>
-      )}
-    </>
+      {unmappedRoom && <LinkRoomSheet room={unmappedRoom} modelRooms={modelRooms ?? []} onClose={actions.closeUnmapped} />}
+    </div>
   );
 }
