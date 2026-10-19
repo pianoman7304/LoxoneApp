@@ -77,7 +77,10 @@ It needs a self-signed cert in `.certs/` (gitignored):
 
 ```bash
 mkdir -p .certs && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=Loxone Home dev" \
-  -addext "subjectAltName=IP:$(ipconfig getifaddr en0),DNS:localhost" -keyout .certs/dev-key.pem -out .certs/dev-cert.pem
+  -addext "subjectAltName=IP:$(ipconfig getifaddr en0),DNS:localhost,DNS:$(scutil --get LocalHostName).local" \
+  -addext "extendedKeyUsage=serverAuth" -addext "basicConstraints=critical,CA:FALSE" \
+  -keyout .certs/dev-key.pem -out .certs/dev-cert.pem
+# iOS rejects server certs without extendedKeyUsage=serverAuth (Safari then offers no "visit anyway")
 ```
 
 Open `https://<mac-ip>:5173` on the phone (same Wi-Fi) and accept the certificate warning. The bridge only accepts
