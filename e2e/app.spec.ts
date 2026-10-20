@@ -455,6 +455,26 @@ test('Settings shows how the token was exchanged (P0-3)', async ({ page }) => {
   await expect(page.getByTestId('token-exchange')).toHaveText('encrypted');
 });
 
+test('P0-2: when fenc does not work the app asks once, remembers the answer per host and shows it in Settings', async ({ page }) => {
+  await mockGet('/__mock/fenc?mode=unsupported');
+  try {
+    await page.addInitScript(() => { try { if (!localStorage.getItem('lox.settings.v1')) localStorage.setItem('lox.settings.v1', JSON.stringify({ floorsPromptDismissed: true })); } catch { /* ignore */ } });
+    await page.goto('/');
+    await page.getByTestId('use-demo').click();
+    await page.getByTestId('login-submit').click();
+    await expect(page.getByTestId('fenc-prompt')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('fenc-prompt')).toContainText('unencrypted on your local network');
+    expect(await mockGet('/__mock/tokens')).toEqual({ count: expect.any(Number) });
+    await page.getByTestId('fenc-approve').click();
+    await expect(page.getByRole('heading', { name: 'Bramasole Maienfeld' })).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('link', { name: 'Settings' }).first().click();
+    await expect(page.getByTestId('token-exchange')).toContainText('not encrypted');
+    await expect(page.getByTestId('fenc-fallback')).toContainText('Approved');
+    await page.getByTestId('fenc-revoke').click();
+    await expect(page.getByTestId('fenc-fallback')).toContainText('Not needed so far');
+  } finally { await mockGet('/__mock/fenc?mode=body'); }
+});
+
 test.describe('edge swipe scope (P0-8)', () => {
   const swipe = (page: import('@playwright/test').Page, selector?: string) => page.evaluate((sel) => {
     const target = (sel ? document.querySelector(sel) : null) ?? document.body;

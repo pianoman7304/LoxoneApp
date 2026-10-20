@@ -26,6 +26,36 @@ export interface ConnectionState {
    * explicitly refused fenc and the token travelled with `enc` only, `tls` = the connection itself is TLS, `unknown` = no token exchange yet.
    */
   tokenExchange?: 'encrypted' | 'not-encrypted' | 'tls' | 'unknown';
+  /**
+   * P0-2: the encrypted (fenc) token request did not work and the session stopped instead of retrying. `needed` = the user has not
+   * been asked yet, `declined` = the user said no for this host. Only ever set for plain ws:// to a private address.
+   */
+  fencApproval?: 'needed' | 'declined';
+  /** why fenc failed, for the approval prompt */
+  fencReason?: 'refused' | 'timeout' | 'unreadable';
+}
+
+/** What the user decided about an unencrypted token exchange for a host (remembered per host). */
+export type FencFallback = 'ask' | 'approved' | 'declined';
+
+/** RFC1918, loopback, link-local and unique-local addresses (and `.local` names): where an unencrypted token exchange may even be offered. */
+export function isPrivateLanHost(host: string): boolean {
+  const h = host.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h) return false;
+  if (h === 'localhost' || h.endsWith('.local')) return true;
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    if ([a, b, Number(m[3]), Number(m[4])].some((x) => x > 255)) return false;
+    return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
+  }
+  if (h.includes(':')) return h === '::1' || /^f[cd][0-9a-f]{2}:/.test(h) || /^fe80:/.test(h);
+  return false;
+}
+
+/** The unencrypted fallback may only be offered for plain ws:// to a private address: never over TLS, never to a cloud or public host. */
+export function fencFallbackAllowed(target: { host: string; tls: boolean }): boolean {
+  return !target.tls && isPrivateLanHost(target.host);
 }
 
 export interface StoredAuth { token: string; validUntil: number; hashAlg: HashAlg; clientUuid: string }
@@ -48,6 +78,8 @@ export interface SessionOptions {
   connectTimeoutMs?: number;
   /** ask for AES-encrypted responses (`fenc`) for getjwt/refreshjwt on ws:// (default true) */
   fenc?: boolean;
+  /** the user's remembered decision for this host (P0-2). Default `ask`: a failed fenc stops the login and asks. */
+  fencFallback?: FencFallback;
 }
 
 export interface SessionEvents {
@@ -101,9 +133,8 @@ export function closePolicy(code: number): { retry: boolean; delayMs?: number; p
 
 export class MiniserverSession implements FileRequester {
   /**
-   * Set ONLY when the Miniserver answered the `fenc` getjwt command with an explicit error (it does not know fenc). It is
-   * per session (so per host and connection), never set by a timeout or an unreadable reply (those could be an attacker or a
-   * slow link, and must not downgrade the token exchange), and never by `refreshjwt`.
+   * Set when the token exchange of THIS session continues without fenc. That happens only after the user approved it for this host
+   * (`fencFallback: 'approved'`) and fenc failed (an explicit error, no answer, or an unreadable answer). Never set silently.
    */
   private fencOff = false;
   private readonly o: SessionOptions;
@@ -192,7 +223,7 @@ export class MiniserverSession implements FileRequester {
     this.parser.reset();
     this.cipher = null;
     this.salt = null;
-    this.setState({ phase: 'connecting', attempt: this.attempt, lastUpdate: this.state.lastUpdate, rttMs: this.state.rttMs });
+    this.setState({ phase: 'connecting', attempt: this.attempt, lastUpdate: this.state.lastUpdate, rttMs: this.state.rttMs, fencApproval: undefined, fencReason: undefined });
     try {
       await this.openSocket(gen);
       if (gen !== this.generation) return;
@@ -206,6 +237,26 @@ export class MiniserverSession implements FileRequester {
     } catch (e) {
       if (gen !== this.generation) return;
       const err = e as Error;
+      if (err instanceof FencRetry) {
+        // the encrypted channel is in an unknown state after a missing reply: start over on a fresh socket, now without fenc
+        this.generation++;
+        this.clearTimers();
+        try { this.socket?.close(1000, 'retry without fenc'); } catch { /* ignore */ }
+        this.socket = null;
+        setTimeout(() => { if (!this.stopped) void this.connect(); }, 50);
+        return;
+      }
+      if (err instanceof FencApprovalNeeded) {
+        this.generation++; // the close handler of this socket becomes a no-op: no reconnect loop
+        this.clearTimers();
+        this.setState({
+          phase: 'needs-login', fencApproval: err.declined ? 'declined' : 'needed', fencReason: err.reason,
+          detail: err.declined ? 'The unencrypted token exchange was declined for this Miniserver' : 'Your Miniserver did not answer the encrypted token request',
+        });
+        try { this.socket?.close(1000, 'fenc approval needed'); } catch { /* ignore */ }
+        this.socket = null;
+        return;
+      }
       if (err instanceof AuthRejected) {
         this.auth = null;
         this.ev.authRejected?.();
@@ -322,22 +373,44 @@ export class MiniserverSession implements FileRequester {
     this.ev.state?.(this.state);
   }
 
-  /** Token commands (getjwt, refreshjwt) go out as fenc when possible; returns the reply and records how it came back. */
+  /**
+   * Token commands (getjwt, refreshjwt) go out as fenc when possible and the way the reply came back is recorded.
+   * When fenc fails (P0-2: an explicit error, a timeout or an unreadable reply) the token is NEVER sent without encryption on
+   * its own: on `getjwt`, over plain ws:// to a private address, the session stops with `fencApproval` set so that the app can ask
+   * the user once. Only a remembered approval for the host lets the exchange continue with `enc` (the token then travels
+   * unencrypted in the reply, inside the LAN). `refreshjwt` follows the same approval but never asks.
+   */
   private async tokenRequest(cmd: string, kind: 'getjwt' | 'refreshjwt'): Promise<LLResponse> {
     if (!this.cipher) { this.setTokenExchange('tls'); return this.request(cmd, { loose: true }); }
     const fenc = this.useFenc();
-    const r = await this.request(cmd, { loose: true, fenc });
-    if (!fenc) { this.setTokenExchange('not-encrypted'); return r; }
-    if (r.code === 200) { this.setTokenExchange('encrypted'); return r; }
-    // an explicit error to the fenc command itself (anything but "wrong credentials"): this Miniserver does not do fenc.
-    if (kind === 'getjwt' && r.code >= 400 && r.code !== 401) {
-      this.fencOff = true;
-      this.ev.log?.(`fenc refused by the Miniserver (code ${r.code}); the token is exchanged with enc only`);
-      console.warn(`[loxone] fenc refused (code ${r.code}): falling back to enc for this session. The JWT reply is not encrypted.`);
-      this.setTokenExchange('not-encrypted');
-      return this.request(cmd, { loose: true, fenc: false });
+    if (!fenc) { const r = await this.request(cmd, { loose: true, fenc: false }); this.setTokenExchange('not-encrypted'); return r; }
+    const approved = this.o.fencFallback === 'approved' && fencFallbackAllowed(this.o.target);
+    let reason: 'refused' | 'timeout' | 'unreadable' | null = null;
+    let r: LLResponse | null = null;
+    try {
+      r = await this.request(cmd, { loose: true, fenc: true });
+      if (r.code === 200) { this.setTokenExchange('encrypted'); return r; }
+      // an explicit error to the fenc command itself (anything but "wrong credentials") means: this Miniserver does not do fenc
+      if (r.code >= 400 && r.code !== 401 && kind === 'getjwt') reason = 'refused';
+      else if (r.code >= 400 && r.code !== 401 && kind === 'refreshjwt' && approved) reason = 'refused';
+    } catch (e) {
+      const msg = (e as Error).message;
+      if (kind === 'getjwt' || approved) reason = /^Timeout/.test(msg) ? 'timeout' : /could not be read/.test(msg) ? 'unreadable' : null;
+      if (!reason) throw e;
     }
-    return r;
+    if (!reason) return r!;
+    if (!approved) {
+      if (kind === 'getjwt' && fencFallbackAllowed(this.o.target)) throw new FencApprovalNeeded(reason, this.o.fencFallback === 'declined');
+      if (r) return r;
+      throw new Error(`fenc ${reason}`);
+    }
+    // approved by the user for this host: continue without fenc, loudly
+    this.fencOff = true;
+    this.ev.log?.(`fenc ${reason}; continuing with enc only (approved for this host)`);
+    console.warn(`[loxone] fenc ${reason}: token exchange continues with enc only (approved for this host). The JWT reply is not AES-encrypted.`);
+    this.setTokenExchange('not-encrypted');
+    if (reason === 'refused') return this.request(cmd, { loose: true, fenc: false });
+    throw new FencRetry();
   }
 
   /** Whether the token reply of this session is AES-encrypted (Settings > Connection) */
@@ -657,6 +730,12 @@ export class MiniserverSession implements FileRequester {
 }
 
 class AuthRejected extends Error {}
+/** the fenc token request failed and the user has not approved an unencrypted exchange (P0-2) */
+class FencApprovalNeeded extends Error {
+  constructor(readonly reason: 'refused' | 'timeout' | 'unreadable', readonly declined: boolean) { super('fenc approval needed'); }
+}
+/** internal: restart the connection with fenc switched off (after a timeout or unreadable reply, with the user's approval) */
+class FencRetry extends Error {}
 
 /** The visualization password was wrong (Miniserver Code 500 for jdev/sps/ios, or checkuservisupwd failed). */
 export class VisuPasswordError extends Error {

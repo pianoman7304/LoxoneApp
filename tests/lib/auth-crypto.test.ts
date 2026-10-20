@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { parseLL } from '../../src/lib/loxone/session';
 import { describe, expect, it } from 'vitest';
 import {
   buildAuthWithToken, buildGetJwt, computeLoginHmac, computePwHash, computeTokenHmac, generateClientUuid, parseKey2, validUntilToDate, LOX_EPOCH,
@@ -121,5 +122,46 @@ describe('command encryption (RSA PKCS#1 v1.5 + AES-256-CBC zero padding)', () =
     const b64 = decodeURIComponent(out.slice('jdev/sys/enc/'.length));
     expect(await decryptResponse(c, b64)).toBe('salt/beef/authwithtoken/abc/oli');
     expect((await encryptCommand(c, 'x', 'ab', true)).startsWith('jdev/sys/fenc/')).toBe(true);
+  });
+});
+
+describe('real Miniserver formats (firmware 17.1.7.27, observed read-only; values here are randomised)', () => {
+  it('getPublicKey: a 4096-bit SPKI inside CERTIFICATE headers with no line breaks, wrapped in the LL envelope', () => {
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 4096 });
+    const spki = publicKey.export({ format: 'der', type: 'spki' }) as Buffer;
+    const jwk = privateKey.export({ format: 'jwk' }) as { n: string; d: string };
+    // the real reply: header, base64 and footer on one line, the whole thing a JSON string value
+    const body = JSON.stringify({ LL: { control: 'dev/sys/getPublicKey', value: `-----BEGIN CERTIFICATE-----${spki.toString('base64')}-----END CERTIFICATE-----`, Code: '200' } });
+    const ll = parseLL(body)!;
+    const pub = parseRsaPublicKey(String(ll.value));
+    expect(pub.size).toBe(512);
+    expect(pub.e).toBe(65537n);
+    expect(pub.n).toBe(BigInt('0x' + Buffer.from(jwk.n, 'base64url').toString('hex')));
+    // 32-byte key + ":" + 16-byte iv in hex is 97 bytes: fits easily and round-trips through our encryptor
+    const c = newSessionCipher();
+    const kx = buildKeyExchange(pub, c);
+    const plain = Buffer.from(rsaPkcs1Decrypt(pub.n, BigInt('0x' + Buffer.from(jwk.d, 'base64url').toString('hex')), 512, new Uint8Array(Buffer.from(kx, 'base64')))).toString();
+    expect(plain).toBe(`${hexEncode(c.key)}:${hexEncode(c.iv)}`);
+  }, 60_000);
+
+  it('cfg/api: the value is a python-style dict (single quotes), so it is a string and is never JSON.parsed', () => {
+    const body = `{"LL": { "control": "dev/cfg/api", "value": "{'snr': '50:4F:94:00:00:00', 'version':'17.1.7.27', 'hasEventSlots':true, 'isInTrust':false, 'local':true,'certTLD':'com'}", "Code": "200"}}`;
+    const ll = parseLL(body)!;
+    expect(ll.code).toBe(200);
+    expect(typeof ll.value).toBe('string');
+    expect(() => JSON.parse(ll.value)).toThrow();
+  });
+
+  it('getkey2: key AND salt are hex strings. The key is hex-decoded for the HMAC, the salt is used verbatim in "pw:salt"', async () => {
+    const key = crypto.randomBytes(40).toString('hex'); // the real key is 40 bytes (80 hex chars)
+    const salt = crypto.randomBytes(35).toString('hex'); // and the real salt 35 bytes (70 hex chars): not a multiple of any hash block
+    const reply = JSON.stringify({ LL: { control: 'dev/sys/getkey2/admin', value: { key, salt, hashAlg: 'SHA1' }, Code: '200' } });
+    const k2 = parseKey2(parseLL(reply)!.value);
+    expect(k2).toEqual({ key, salt, hashAlg: 'SHA1' });
+    const pwHash = await computePwHash('pässword', k2);
+    expect(pwHash).toBe(crypto.createHash('sha1').update(`pässword:${salt}`).digest('hex').toUpperCase()); // salt as the literal hex text
+    expect(await computeLoginHmac('admin', pwHash, k2)).toBe(crypto.createHmac('sha1', Buffer.from(key, 'hex')).update(`admin:${pwHash}`).digest('hex')); // key as bytes
+    // a getkey2 whose value arrives as a JSON string (older firmware) parses the same way
+    expect(parseKey2(JSON.stringify({ key, salt, hashAlg: 'SHA1' }))).toEqual(k2);
   });
 });

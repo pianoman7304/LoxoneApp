@@ -101,7 +101,7 @@ class ConnectionManager {
 
   /** Sign in with a password (obtains a token; the password is discarded afterwards). */
   async login(p: { host: string; port: number; tls: boolean; user: string; password: string; serial?: string }): Promise<void> {
-    useApp.setState({ loggingIn: true, loginError: null });
+    useApp.setState({ loggingIn: true, loginError: null, fencPrompt: null });
     visuCache.clear();
     const previous = useApp.getState().profile;
     const profile: Profile = { host: p.host, port: p.port, tls: p.tls, user: p.user, serial: p.serial, auth: null };
@@ -116,7 +116,10 @@ class ConnectionManager {
     const st = useApp.getState();
     if (st.conn.phase === 'connected') useApp.setState({ loggingIn: false });
     else {
-      useApp.setState({ loggingIn: false, loginError: st.conn.detail ?? 'Could not connect' });
+      const fencApproval = st.conn.fencApproval;
+      useApp.setState(fencApproval
+        ? { loggingIn: false, loginError: null, fencPrompt: { host: p.host, reason: st.conn.fencReason, declined: fencApproval === 'declined' } }
+        : { loggingIn: false, loginError: st.conn.detail ?? 'Could not connect' });
       this.session?.stop();
       this.session = null;
       this.pendingProfile = null;
@@ -135,6 +138,7 @@ class ConnectionManager {
     if (!password) app.setState({ profile });
     const session = new MiniserverSession({
       transport: this.transport, target, user: profile.user, password, auth: profile.auth, readOnly: this.readOnly(),
+      fencFallback: useApp.getState().settings.fencFallback?.[profile.host] ?? 'ask',
       clientInfo: 'Loxone Web App',
       cachedStructure: () => app.getState().model?.raw ?? null,
     });
@@ -187,6 +191,14 @@ class ConnectionManager {
   }
 
   reconnect(): void { this.session?.reconnectNow(); }
+
+  /** P0-2: remember the user's decision about an unencrypted token exchange for a host (`null` forgets it: ask again). */
+  setFencFallback(host: string, v: 'approved' | 'declined' | null): void {
+    const cur = { ...useApp.getState().settings.fencFallback };
+    if (v === null) delete cur[host]; else cur[host] = v;
+    useApp.getState().setSettings({ fencFallback: cur });
+    useApp.setState({ fencPrompt: null });
+  }
 
   setReadOnly(v: boolean): void {
     useApp.getState().setSettings({ readOnly: v });

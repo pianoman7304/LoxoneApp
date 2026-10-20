@@ -43,6 +43,8 @@ export interface MockOptions {
   visuWrongCode?: 401 | 500;
   /** close with 4003 after N failed logins */
   blockAfterFailures?: number;
+  /** a custom house (e.g. fixtureFromRealTypes); default is the Bramasole fixture */
+  fixture?: Fixture;
   log?: (msg: string) => void;
 }
 
@@ -83,7 +85,7 @@ const hmac = (alg: string, keyHex: string, s: string) => crypto.createHmac(alg.t
 export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
   const o = { tz: 'Europe/Zurich', user: 'demo', password: 'demo', visuPassword: 'visu', fencMode: 'body' as 'body' | 'envelope' | 'silent' | 'unsupported' | 'unsupported-refresh', visuWrongCode: 500 as 401 | 500, hashAlg: 'SHA256' as const, requireEncryption: true, tick: true, tickMs: 3000, latencyMs: 0, maxClients: 31, estimatedHeaders: true, ...opts };
   const log = o.log ?? (() => undefined);
-  const fixture = buildFixture();
+  const fixture = opts.fixture ?? buildFixture();
   const { structure, states } = fixture;
   const values = new Map<string, number | string>();
   for (const s of states.values()) values.set(s.uuid, s.initial);
@@ -636,6 +638,7 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
         return send('{"ok":true}');
       }
       if (url === '/__mock/tokens') return send(JSON.stringify({ count: tokens.size }));
+      if (url === '/__mock/fenc') { o.fencMode = (q.get('mode') ?? 'body') as typeof o.fencMode; return send('{"ok":true}'); }
       if (url === '/__mock/latency') { o.latencyMs = Number(q.get('ms') ?? 0); return send('{"ok":true}'); }
       if (url === '/__mock/commands') return send(JSON.stringify(commandLog));
       res.writeHead(404); res.end('not found'); return;

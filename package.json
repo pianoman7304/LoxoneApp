@@ -17,6 +17,8 @@
     "e2e": "playwright test --project=desktop --project=phone",
     "e2e:3d": "playwright test --project=house3d",
     "e2e:real": "tsx scripts/e2e-real.ts",
+    "real:prelogin": "tsx scripts/real-prelogin.ts",
+    "real:dump-types": "tsx scripts/real-dump-types.ts",
     "bundle:size": "tsx scripts/bundle-size.ts",
     "review:shots": "playwright test --project=shots",
     "check": "npm run typecheck && npm run lint && npm run test && npm run e2e && npm run e2e:3d",

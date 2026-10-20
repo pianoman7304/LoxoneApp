@@ -7,10 +7,11 @@ import { useHouseMapping, setFloor } from '../app/house';
 import { FloorPicker } from '../components/FloorPicker';
 import { resolveFloor } from '../lib/loxone/floors';
 import { isValidTimeZone } from '../lib/loxone/tz';
+import { fencFallbackAllowed } from '../lib/loxone/session';
 
 const TOKEN_EXCHANGE = {
   encrypted: 'encrypted',
-  'not-encrypted': 'not encrypted (the Miniserver refused fenc)',
+  'not-encrypted': 'not encrypted (approved by you, the Miniserver did not do fenc)',
   tls: 'over TLS',
   unknown: 'none in this session (stored token in use)',
 } as const;
@@ -36,6 +37,13 @@ export function Settings() {
           <dt>State</dt><dd>{conn.phase}{conn.rttMs ? ` · ${conn.rttMs} ms` : ''}</dd>
           <dt>Transport</dt><dd>{connection.transportName}</dd>
           <dt>Token exchange</dt><dd data-testid="token-exchange">{TOKEN_EXCHANGE[conn.tokenExchange ?? 'unknown']}</dd>
+          <dt>Unencrypted fallback</dt>
+          <dd data-testid="fenc-fallback">
+            {!profile ? '–' : profile.tls || !fencFallbackAllowed(profile) ? 'Not available (only plain ws:// on a private address)'
+              : settings.fencFallback?.[profile.host] === 'approved' ? 'Approved for this Miniserver'
+                : settings.fencFallback?.[profile.host] === 'declined' ? 'Declined for this Miniserver' : 'Not needed so far (you are asked if fenc fails)'}
+            {profile && settings.fencFallback?.[profile.host] && <> <button className="btn" style={{ minHeight: 32, padding: '0 var(--s-3)' }} onClick={() => connection.setFencFallback(profile.host, null)} data-testid="fenc-revoke">{settings.fencFallback[profile.host] === 'approved' ? 'Revoke' : 'Ask again'}</button></>}
+          </dd>
           <dt>Token valid until</dt><dd>{profile?.auth ? validUntilToDate(profile.auth.validUntil).toLocaleDateString() : '–'}</dd>
         </dl>
         <div className="btn-row" style={{ marginTop: 'var(--s-3)' }}>

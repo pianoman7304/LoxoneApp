@@ -3,7 +3,7 @@ import net from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startMock, type MockServer } from '../tools/mock-miniserver/server';
 import { NodeTransport } from '../tools/shared/nodeTransport';
-import { MiniserverSession, StructureModel, VisuPasswordError, ReadOnlyError, computeVisuHash, isCommandAllowed } from '../src/lib/loxone';
+import { MiniserverSession, fencFallbackAllowed, isPrivateLanHost, StructureModel, VisuPasswordError, ReadOnlyError, computeVisuHash, isCommandAllowed } from '../src/lib/loxone';
 
 const waitFor = async (fn: () => boolean, ms = 8000) => {
   const t0 = Date.now();
@@ -134,33 +134,69 @@ describe('token lifecycle and fenc', () => {
     });
   }
 
-  it('P0-3: a fenc reply that never arrives is NOT a reason to downgrade: no plain enc getjwt is sent, login fails', async () => {
+  const mk = (mock: MockServer, extra: Partial<ConstructorParameters<typeof MiniserverSession>[0]> = {}) =>
+    new MiniserverSession({ transport: new NodeTransport(), target: { host: '127.0.0.1', port: mock.port, tls: false }, user: 'demo', password: 'demo', readOnly: true, autoReconnect: false, requestTimeoutMs: 600, ...extra });
+
+  it('P0-2: a fenc reply that never arrives stops the login and asks; no plain enc getjwt is sent', async () => {
     const mock = await startMock({ port: 0, tick: false, fencMode: 'silent' });
-    const s = new MiniserverSession({ transport: new NodeTransport(), target: { host: '127.0.0.1', port: mock.port, tls: false }, user: 'demo', password: 'demo', readOnly: true, requestTimeoutMs: 600, autoReconnect: false });
-    s.start(); await waitFor(() => s.connection.phase === 'offline', 8000);
+    const s = mk(mock);
+    s.start(); await waitFor(() => s.connection.phase === 'needs-login', 8000);
+    expect(s.connection.fencApproval).toBe('needed');
+    expect(s.connection.fencReason).toBe('timeout');
     expect(mock.encLog).toContain('fenc:jdev/sys/getjwt');
     expect(mock.encLog).not.toContain('enc:jdev/sys/getjwt');
     expect(s.tokenExchange).not.toBe('not-encrypted');
     s.stop(); await mock.close();
   });
 
-  it('P0-3: an explicit error reply to the fenc command falls back to enc, for this session only, and says so', async () => {
-    const mock = await startMock({ port: 0, tick: false, fencMode: 'unsupported' });
-    const tgt = { host: '127.0.0.1', port: mock.port, tls: false };
+  it('P0-2: approved for the host: after the missing fenc reply the session restarts and exchanges the token with enc, visibly', async () => {
+    const mock = await startMock({ port: 0, tick: false, fencMode: 'silent' });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const a = new MiniserverSession({ transport: new NodeTransport(), target: tgt, user: 'demo', password: 'demo', readOnly: true });
-    a.start(); await waitFor(() => a.connection.phase === 'connected');
-    expect(mock.encLog).toContain('fenc-refused');
+    const s = mk(mock, { fencFallback: 'approved' });
+    s.start(); await waitFor(() => s.connection.phase === 'connected', 10_000);
     expect(mock.encLog).toContain('enc:jdev/sys/getjwt');
-    expect(a.tokenExchange).toBe('not-encrypted');
+    expect(s.tokenExchange).toBe('not-encrypted');
     expect(warn).toHaveBeenCalled();
+    s.stop(); warn.mockRestore(); await mock.close();
+  });
+
+  it('P0-2: declined for the host: still no login, and the state says declined', async () => {
+    const mock = await startMock({ port: 0, tick: false, fencMode: 'unsupported' });
+    const s = mk(mock, { fencFallback: 'declined' });
+    s.start(); await waitFor(() => s.connection.phase === 'needs-login', 8000);
+    expect(s.connection.fencApproval).toBe('declined');
+    expect(mock.encLog).not.toContain('enc:jdev/sys/getjwt');
+    s.stop(); await mock.close();
+  });
+
+  it('P0-2: an explicit error reply to the fenc command asks (never a silent fallback); approval continues in place', async () => {
+    const mock = await startMock({ port: 0, tick: false, fencMode: 'unsupported' });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const a = mk(mock);
+    a.start(); await waitFor(() => a.connection.phase === 'needs-login', 8000);
+    expect(a.connection.fencApproval).toBe('needed');
+    expect(a.connection.fencReason).toBe('refused');
+    expect(mock.encLog).toContain('fenc-refused');
+    expect(mock.encLog).not.toContain('enc:jdev/sys/getjwt');
     a.stop();
-    // a new session (even for the same host) tries fenc again: the downgrade is not sticky
-    const before = mock.encLog.filter((e) => e === 'fenc-refused').length;
-    const b = new MiniserverSession({ transport: new NodeTransport(), target: tgt, user: 'demo', password: 'demo', readOnly: true });
+    const b = mk(mock, { fencFallback: 'approved' });
     b.start(); await waitFor(() => b.connection.phase === 'connected');
-    expect(mock.encLog.filter((e) => e === 'fenc-refused').length).toBe(before + 1);
+    expect(mock.encLog).toContain('enc:jdev/sys/getjwt');
+    expect(b.tokenExchange).toBe('not-encrypted');
     b.stop(); warn.mockRestore(); await mock.close();
+  });
+
+  it('P0-2: the fallback is never offered over TLS or to a public or cloud host', () => {
+    expect(fencFallbackAllowed({ host: '10.0.0.11', tls: false })).toBe(true);
+    expect(fencFallbackAllowed({ host: '192.168.1.20', tls: false })).toBe(true);
+    expect(fencFallbackAllowed({ host: '172.20.0.5', tls: false })).toBe(true);
+    expect(fencFallbackAllowed({ host: 'miniserver.local', tls: false })).toBe(true);
+    expect(fencFallbackAllowed({ host: '10.0.0.11', tls: true })).toBe(false);
+    expect(fencFallbackAllowed({ host: '8.8.8.8', tls: false })).toBe(false);
+    expect(fencFallbackAllowed({ host: '172.32.0.1', tls: false })).toBe(false);
+    expect(fencFallbackAllowed({ host: '1-2-3-4.504f94aabbcc.dyndns.loxonecloud.com', tls: false })).toBe(false);
+    expect(fencFallbackAllowed({ host: 'example.com', tls: false })).toBe(false);
+    expect(isPrivateLanHost('300.1.1.1')).toBe(false);
   });
 
   it('P0-3: a refused refreshjwt never flips the session to plain enc', async () => {
@@ -175,6 +211,17 @@ describe('token lifecycle and fenc', () => {
     await s.refreshToken();
     expect(mock.encLog.filter((e) => e === 'fenc-refused').length).toBe(2); // still tries fenc, never plain
     s.stop(); await mock.close();
+  });
+  it('P0-2: a refused refreshjwt follows the approval of the host, and only then falls back to enc', async () => {
+    const mock = await startMock({ port: 0, tick: false, fencMode: 'unsupported-refresh' });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const s = mk(mock, { fencFallback: 'approved', requestTimeoutMs: 5000 });
+    s.start(); await waitFor(() => s.connection.phase === 'connected');
+    expect(s.tokenExchange).toBe('encrypted');
+    await s.refreshToken();
+    expect(mock.encLog).toContain('enc:jdev/sys/refreshjwt');
+    expect(s.tokenExchange).toBe('not-encrypted');
+    s.stop(); warn.mockRestore(); await mock.close();
   });
 });
 

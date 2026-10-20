@@ -20,6 +20,8 @@ export interface Settings {
   /** the user closed the first-run "Assign floors" sheet */
   floorsPromptDismissed: boolean;
   house: HouseSettings;
+  /** P0-2: per host, whether the user approved ('approved') or declined an unencrypted token exchange when fenc fails. Absent = ask. */
+  fencFallback: Record<string, 'approved' | 'declined'>;
 }
 
 export interface HouseSettings {
@@ -38,7 +40,7 @@ export interface HouseSettings {
 export interface Toast { id: number; text: string; kind: 'info' | 'error' | 'success' }
 export interface BridgeDefaults { host: string; port: number; tls: boolean; user: string; serial: string; readOnly: boolean; mock: boolean }
 
-export const defaultSettings: Settings = { readOnly: false, favourites: null, pinnedRooms: null, floorOverrides: {}, theme: 'system', miniserverTz: DEFAULT_MINISERVER_TZ, floorsPromptDismissed: false, house: { renderer: 'auto', mode: 'lights', level: 'all', map: {}, perfFallback: false, surroundings: false, style: 'model' } };
+export const defaultSettings: Settings = { readOnly: false, favourites: null, pinnedRooms: null, floorOverrides: {}, theme: 'system', miniserverTz: DEFAULT_MINISERVER_TZ, floorsPromptDismissed: false, fencFallback: {}, house: { renderer: 'auto', mode: 'lights', level: 'all', map: {}, perfFallback: false, surroundings: false, style: 'model' } };
 
 function load<T>(key: string, fallback: T): T {
   try {
@@ -68,6 +70,8 @@ export interface AppState {
   toasts: Toast[];
   loggingIn: boolean;
   loginError: string | null;
+  /** P0-2: the Miniserver did not do fenc; the login screen asks the user whether to continue with an unencrypted token exchange */
+  fencPrompt: { host: string; reason: 'refused' | 'timeout' | 'unreadable' | undefined; declined: boolean } | null;
   setSettings(p: Partial<Settings>): void;
   setHouse(p: Partial<HouseSettings>): void;
   toast(text: string, kind?: Toast['kind']): void;
@@ -87,6 +91,7 @@ export const useApp = create<AppState>((set, get) => ({
   toasts: [],
   loggingIn: false,
   loginError: null,
+  fencPrompt: null,
   setSettings: (p) => { const s = { ...get().settings, ...p }; persist('lox.settings.v1', s); set({ settings: s }); },
   setHouse: (p) => { const s = { ...get().settings, house: { ...get().settings.house, ...p } }; persist('lox.settings.v1', s); set({ settings: s }); },
   toast: (text, kind = 'info') => {
