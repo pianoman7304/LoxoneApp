@@ -60,3 +60,49 @@ export async function setMode(page: Page, name: string): Promise<void> {
     await page.getByRole('group', { name: 'Overlay' }).getByRole('button', { name }).click();
   }
 }
+
+/**
+ * Pixel probe (P0-4e): for every loaded chart card, how many canvas pixels have a series colour (--chart-1..3).
+ * `-1` = the card draws no canvas (a card with no data at all shows an explanation instead).
+ */
+export async function chartMarks(page: Page): Promise<{ series: string; marks: number; collecting: boolean }[]> {
+  return page.evaluate(() => {
+    const css = getComputedStyle(document.documentElement);
+    const cols = ['--chart-1', '--chart-2', '--chart-3'].map((n) => {
+      const el = document.createElement('i');
+      el.style.color = css.getPropertyValue(n);
+      document.body.appendChild(el);
+      const m = (getComputedStyle(el).color.match(/\d+/g) ?? ['0', '0', '0']).map(Number);
+      el.remove();
+      return m.slice(0, 3);
+    });
+    // cards that are still a skeleton were never scrolled into view: they are not judged
+    return [...document.querySelectorAll('[data-testid=chart-card]:not([hidden])')].filter((card) => !card.querySelector('.skeleton')).map((card) => {
+      const series = card.getAttribute('data-series') ?? '';
+      const collecting = !!card.querySelector('[data-testid=chart-collecting]');
+      const cv = card.querySelector('[data-testid=chart] canvas') as HTMLCanvasElement | null;
+      if (!cv) return { series, marks: -1, collecting };
+      const { data } = cv.getContext('2d')!.getImageData(0, 0, cv.width, cv.height);
+      let marks = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 200) continue;
+        for (const c of cols) if (Math.abs(data[i] - c[0]) + Math.abs(data[i + 1] - c[1]) + Math.abs(data[i + 2] - c[2]) < 45) { marks++; break; }
+      }
+      return { series, marks, collecting };
+    });
+  });
+}
+
+/** Scrolls every chart card into view, waits until each has loaded, and returns the pixel probe. */
+export async function settledChartMarks(page: Page, max = 8): Promise<{ series: string; marks: number; collecting: boolean }[]> {
+  const cards = page.getByTestId('chart-card');
+  const n = Math.min(await cards.count(), max);
+  for (let i = 0; i < n; i++) {
+    const c = cards.nth(i);
+    if (await c.isHidden()) continue;
+    await c.scrollIntoViewIfNeeded();
+    await expect(c.locator('.skeleton')).toHaveCount(0, { timeout: 30_000 });
+  }
+  await page.waitForTimeout(300);
+  return chartMarks(page);
+}

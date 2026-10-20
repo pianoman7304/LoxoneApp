@@ -76,9 +76,16 @@ export function buildFixture(): Fixture {
   }
 
   const lightRooms = ['Hallenbad', 'Waschen', 'Technik', 'Sauna', 'Wohnen', 'Küche', 'Essen', 'Entrée', 'Büro', 'Eltern', 'Zimmer 1', 'Zimmer 2', 'Bad', 'DU/WC', 'Hobbyraum 1', 'Terrasse', 'Garage', 'Abstellraum'];
+  const circuits = (key: string, list: [string, 'Dimmer' | 'Switch', number][]): Record<string, LoxControl> => Object.fromEntries(list.map(([name, type, init], i) => {
+    const uuidAction = `${key}/AI${i + 1}`;
+    return [uuidAction, { uuidAction, name, type, states: type === 'Dimmer' ? { position: state('num', init), min: state('num', 0), max: state('num', 100), step: state('num', 1) } : { active: state('num', init) }, details: type === 'Dimmer' ? { format: '%.0f%%' } : {} } as LoxControl];
+  }));
   for (const r of lightRooms) {
+    const uuidAction = uid();
     add({
+      uuidAction,
       name: `Licht ${r}`, type: 'LightControllerV2', room: roomIds[r], cat: catIds['Beleuchtung'],
+      subControls: r === 'Wohnen' ? circuits(uuidAction, [['Decke', 'Dimmer', 0], ['Spots', 'Dimmer', 0], ['Wandleuchte', 'Switch', 0]]) : r === 'Küche' ? circuits(uuidAction, [['Arbeitslicht', 'Dimmer', 0], ['Decke', 'Switch', 0]]) : undefined,
       details: { masterValue: uid(), hasHistory: true },
       states: {
         activeMoods: state('text', '[778]'),
@@ -96,12 +103,12 @@ export function buildFixture(): Fixture {
 
   const blindRooms: [string, string][] = [['Wohnen', 'Beschattung Süd'], ['Wohnen', 'Beschattung Terrasse'], ['Küche', 'Beschattung Küche'], ['Büro', 'Beschattung Büro'], ['Eltern', 'Beschattung Eltern'], ['Zimmer 1', 'Beschattung Zimmer 1'], ['Zimmer 2', 'Beschattung Zimmer 2']];
   for (const [r, n] of blindRooms) {
-    add({ name: n, type: 'Jalousie', room: roomIds[r], cat: catIds['Beschattung'], details: { isAutomatic: true, animation: 0, hasHistory: true }, states: { up: state('num', 0), down: state('num', 0), position: state('num', 0.15), shadePosition: state('num', 0), autoActive: state('num', 1), locked: state('num', 0), safetyActive: state('num', 0) } });
+    add({ name: n, type: 'Jalousie', room: roomIds[r], cat: catIds['Beschattung'], details: { isAutomatic: true, animation: 0, hasHistory: true }, states: { up: state('num', 0), down: state('num', 0), position: state('num', 0.15), shadePosition: state('num', 0), targetPosition: state('num', 0.15), targetPositionLamelle: state('num', 0), autoActive: state('num', 1), autoAllowed: state('num', 1), locked: state('num', 0), safetyActive: state('num', 0) } });
   }
 
   const climateRooms: [string, number][] = [['Wohnen', 21.5], ['Küche', 21.0], ['Essen', 21.0], ['Büro', 22.0], ['Eltern', 18.5], ['Zimmer 1', 20.5], ['Zimmer 2', 20.5], ['Bad', 23.0], ['Entrée', 19.5], ['DU/WC', 19.0]];
   for (const [r, t] of climateRooms) {
-    add({ name: `Raumregler ${r}`, type: 'IRoomControllerV2', room: roomIds[r], cat: catIds['Klima'], details: { format: '%.1f°', timeBase: 0 }, states: { tempActual: state('num', t - 0.4), tempTarget: state('num', t), comfortTemperature: state('num', t), comfortTemperatureOffset: state('num', 0), humidityActual: state('num', 47), activeMode: state('num', 1), operatingMode: state('num', 0), openWindow: state('num', 0), overrideReason: state('num', 0), overrideEntries: state('text', '[]'), prepareState: state('num', 0) } });
+    add({ name: `Raumregler ${r}`, type: 'IRoomControllerV2', room: roomIds[r], cat: catIds['Klima'], details: { format: '%.1f°', timeBase: 0, timerModes: [{ name: 'Comfort', id: 1 }, { name: 'Eco', id: 0 }, { name: 'Building protection', id: 2 }] }, states: { tempActual: state('num', t - 0.4), tempTarget: state('num', t), comfortTemperature: state('num', t), comfortTemperatureOffset: state('num', 0), humidityActual: state('num', 47), activeMode: state('num', 1), operatingMode: state('num', 0), openWindow: state('num', 0), overrideReason: state('num', 0), overrideEntries: state('text', '[]'), prepareState: state('num', 0) } });
   }
 
   const sensorRooms = ['Hallenbad', 'Technik', 'Wohnen', 'Küche', 'Büro', 'Eltern', 'Zimmer 1', 'Zimmer 2', 'Bad', 'Terrasse'];
@@ -157,6 +164,11 @@ export function buildFixture(): Fixture {
   add({ name: 'Garagentor Taster', type: 'Pushbutton', room: roomIds['Garage'], cat: catIds['Zugang'], states: { active: state('num', 0) } });
   add({ name: 'Heizungsstatus', type: 'TextState', room: roomIds['Technik'], cat: catIds['Sensoren'], details: {}, states: { textAndIcon: state('text', 'Wärmepumpe: Heizbetrieb 35 °C') } });
   add({ name: 'Wetter', type: 'TextState', room: roomIds['Terrasse'], cat: catIds['Sensoren'], details: {}, states: { textAndIcon: state('text', 'Leicht bewölkt, 13 °C') } });
+
+  const lightCtl = (byType.get('LightControllerV2') ?? []).slice(0, 6);
+  const blindCtl = byType.get('Jalousie') ?? [];
+  add({ name: 'Zentral Beleuchtung', type: 'CentralLightController', cat: catIds['Beleuchtung'], details: { controls: lightCtl.map((c, i) => ({ uuid: c.uuidAction, id: i + 1 })) }, states: {} });
+  add({ name: 'Zentral Beschattung', type: 'CentralJalousie', cat: catIds['Beschattung'], details: { controls: blindCtl.map((c, i) => ({ uuid: c.uuidAction, id: i + 1 })) }, states: {} });
 
   const structure: LoxStructure = {
     lastModified: '2026-10-01 09:30:00',

@@ -4,6 +4,8 @@ import { haptic } from '../lib/haptics';
 import { MiniserverStatisticsClient } from '../lib/loxone/statistics';
 import { ReadOnlyError } from '../lib/loxone/readonly';
 import { StructureModel, type LoxControl, type LoxStructure } from '../lib/loxone/structure';
+import { confirmationFor } from '../lib/loxone/controls';
+import { askConfirm } from './confirm';
 import { allLightsOffCommands } from '../lib/loxone/commands';
 import type { Target, Transport } from '../lib/loxone/transport';
 import { BrowserTransport } from '../lib/transports/browser';
@@ -75,7 +77,7 @@ class ConnectionManager {
       if (cached) {
         const model = new StructureModel(cached);
         if (snap) stateStore.load(snap.values);
-        app.setState({ model, stale: true, snapshotAt: snap?.at ?? null });
+        app.setState({ model, stale: true, snapshotAt: snap?.at ?? null, statesReady: !!snap });
       }
     }
     app.setState({ booted: true });
@@ -135,6 +137,7 @@ class ConnectionManager {
     const key = `${profile.host}|${profile.user}`;
     const app = useApp;
     this.pendingProfile = password ? profile : null;
+    app.setState({ statesReady: stateStore.size > 0 });
     if (!password) app.setState({ profile });
     const session = new MiniserverSession({
       transport: this.transport, target, user: profile.user, password, auth: profile.auth, readOnly: this.readOnly(),
@@ -147,8 +150,9 @@ class ConnectionManager {
       app.setState((st) => ({ conn: c, stale: c.phase === 'connected' ? false : st.stale }));
       if (c.phase === 'connected') this.pendingProfile = null;
     });
-    session.on('values', (e) => { stateStore.pushValues(e); this.scheduleSnapshot(); });
-    session.on('texts', (e) => { stateStore.pushTexts(e); this.scheduleSnapshot(); });
+    const ready = () => { if (!app.getState().statesReady) app.setState({ statesReady: true }); };
+    session.on('values', (e) => { stateStore.pushValues(e); ready(); this.scheduleSnapshot(); });
+    session.on('texts', (e) => { stateStore.pushTexts(e); ready(); this.scheduleSnapshot(); });
     session.on('structure', (s) => {
       const model = new StructureModel(s);
       app.setState({ model });
@@ -183,7 +187,7 @@ class ConnectionManager {
     pendingStore.clear();
     void saveProfile(null);
     stateStore.clear();
-    useApp.setState({ profile: null, model: null, conn: { phase: 'idle' }, stale: false });
+    useApp.setState({ profile: null, model: null, conn: { phase: 'idle' }, stale: false, statesReady: false });
     if (!s) return Promise.resolve();
     for (const k of ['state', 'values', 'texts', 'structure', 'auth', 'authRejected', 'log'] as const) s.on(k, (() => undefined) as never);
     const kill = ['loading', 'connected', 'degraded'].includes(s.connection.phase) ? s.killToken() : Promise.resolve(false);
@@ -229,6 +233,13 @@ class ConnectionManager {
     if (opts.guard && pendingStore.isPending(uuid)) return false;
     if (!s || s.connection.phase === 'offline' || s.connection.phase === 'connecting') { app.toast('Not connected', 'error'); return false; }
     if (control.isSecured && !this.readOnly()) return this.sendSecured(s, control, command);
+    // P0-3: opening a gate or door and disarming the alarm are confirmed first (a secured control asks for its password instead)
+    const need = this.readOnly() ? null : confirmationFor(control, command);
+    if (need) {
+      pendingStore.lock(uuid); // the control is locked while the sheet is open: a second tap does not stack a second sheet
+      const ok = await askConfirm(need).finally(() => pendingStore.unlock(uuid));
+      if (!ok) return false;
+    }
     pendingStore.begin(uuid, ackStateUuids(control));
     try {
       const r = await s.sendControl(uuid, command);

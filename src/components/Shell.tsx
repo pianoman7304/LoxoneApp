@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useApp } from '../app/appStore';
 import { ConnectionBanner } from './ConnectionBanner';
+import { ConfirmHost } from './Confirm';
 import { EdgeSwipeBack } from './EdgeSwipeBack';
 import { VisuPasswordSheet } from './VisuPasswordSheet';
 import { Icon, type UiIcon } from './Icon';
@@ -40,6 +41,7 @@ export function Shell() {
       </nav>
       <EdgeSwipeBack />
       <VisuPasswordSheet />
+      <ConfirmHost />
       <div className="toasts" aria-live="polite">
         {toasts.map((t) => <div key={t.id} className="toast" data-kind={t.kind} role="status">{t.text}</div>)}
       </div>

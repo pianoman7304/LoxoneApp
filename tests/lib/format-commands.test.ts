@@ -96,3 +96,32 @@ describe('floors', () => {
     expect(g[2].rooms.map((r) => r.name)).toEqual(['Gast', 'Keller']);
   });
 });
+
+import { confirmationFor, isOpenerName } from '../../src/lib/loxone/controls';
+import type { LoxControl as LC } from '../../src/lib/loxone/structure';
+describe('confirmationFor (P0-3)', () => {
+  const c = (type: string, name: string, isSecured = false) => ({ uuidAction: 'u', name, type, isSecured }) as LC;
+  it('confirms opening a gate and a door pulse, and disarming, unless the control is secured', () => {
+    expect(confirmationFor(c('Gate', 'Garagentor'), 'open')?.title).toBe('Open Garagentor?');
+    expect(confirmationFor(c('Gate', 'Garagentor'), 'forceOpen')).not.toBeNull();
+    expect(confirmationFor(c('Gate', 'Garagentor'), 'close')).toBeNull();
+    expect(confirmationFor(c('Gate', 'Garagentor'), 'stop')).toBeNull();
+    expect(confirmationFor(c('Gate', 'Garagentor', true), 'open')).toBeNull();
+    expect(confirmationFor(c('Pushbutton', 'Haustür öffnen'), 'pulse')).not.toBeNull();
+    expect(confirmationFor(c('Pushbutton', 'Hoftor'), 'pulse')).not.toBeNull();
+    expect(confirmationFor(c('TimedSwitch', 'Türöffner Eingang'), 'on')).not.toBeNull();
+    expect(confirmationFor(c('Pushbutton', 'Hoftor', true), 'pulse')).toBeNull();
+    expect(confirmationFor(c('Alarm', 'Alarmanlage'), 'off')?.danger).toBe(true);
+    expect(confirmationFor(c('Alarm', 'Alarmanlage'), 'on/1')).toBeNull();
+    expect(confirmationFor(c('Alarm', 'Alarmanlage', true), 'off')).toBeNull();
+    expect(confirmationFor(c('CentralGate', 'Alle Tore'), 'open')).not.toBeNull();
+  });
+  it('lights, blinds, doorbells and plain buttons are not confirmed', () => {
+    expect(confirmationFor(c('Pushbutton', 'Türklingel Gong'), 'pulse')).toBeNull();
+    expect(confirmationFor(c('Pushbutton', 'Szene Kino'), 'pulse')).toBeNull();
+    expect(confirmationFor(c('Switch', 'Gartenlicht'), 'on')).toBeNull();
+    expect(confirmationFor(c('Jalousie', 'Beschattung'), 'FullDown')).toBeNull();
+    expect(isOpenerName('Garagentor')).toBe(true);
+    expect(isOpenerName('Wohnzimmer Licht')).toBe(false);
+  });
+});

@@ -43,6 +43,8 @@ export interface MockOptions {
   visuWrongCode?: 401 | 500;
   /** close with 4003 after N failed logins */
   blockAfterFailures?: number;
+  /** delay (ms) before the initial value tables follow enablebinstatusupdate (default 20); a test hook can raise it */
+  initialTablesDelayMs?: number;
   /** a custom house (e.g. fixtureFromRealTypes); default is the Bramasole fixture */
   fixture?: Fixture;
   log?: (msg: string) => void;
@@ -83,16 +85,23 @@ const sha = (alg: string, s: string) => crypto.createHash(alg.toLowerCase()).upd
 const hmac = (alg: string, keyHex: string, s: string) => crypto.createHmac(alg.toLowerCase(), Buffer.from(keyHex, 'hex')).update(s).digest('hex');
 
 export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
-  const o = { tz: 'Europe/Zurich', user: 'demo', password: 'demo', visuPassword: 'visu', fencMode: 'body' as 'body' | 'envelope' | 'silent' | 'unsupported' | 'unsupported-refresh', visuWrongCode: 500 as 401 | 500, hashAlg: 'SHA256' as const, requireEncryption: true, tick: true, tickMs: 3000, latencyMs: 0, maxClients: 31, estimatedHeaders: true, ...opts };
+  const o = { tz: 'Europe/Zurich', user: 'demo', password: 'demo', visuPassword: 'visu', fencMode: 'body' as 'body' | 'envelope' | 'silent' | 'unsupported' | 'unsupported-refresh', visuWrongCode: 500 as 401 | 500, hashAlg: 'SHA256' as const, requireEncryption: true, tick: true, tickMs: 3000, latencyMs: 0, maxClients: 31, estimatedHeaders: true, initialTablesDelayMs: 20, ...opts };
   const log = o.log ?? (() => undefined);
   const fixture = opts.fixture ?? buildFixture();
   const { structure, states } = fixture;
   const values = new Map<string, number | string>();
   for (const s of states.values()) values.set(s.uuid, s.initial);
   const controls = structure.controls;
+  /** top-level and sub controls by uuidAction (commands may target a light circuit) */
+  const allControls: Record<string, LoxControl> = { ...controls };
+  for (const c of Object.values(controls)) for (const sc of Object.values(c.subControls ?? {})) allControls[sc.uuidAction] = sc;
   const controlByState = new Map<string, LoxControl>();
-  for (const c of Object.values(controls)) for (const v of Object.values(c.states ?? {})) for (const u of Array.isArray(v) ? v : [v]) controlByState.set(u, c);
-  const st = (c: LoxControl, name: string) => fixture.stateOf(c.uuidAction, name);
+  for (const c of Object.values(allControls)) for (const v of Object.values(c.states ?? {})) for (const u of Array.isArray(v) ? v : [v]) controlByState.set(u, c);
+  const st = (c: LoxControl, name: string): string => {
+    const v = c.states?.[name];
+    if (!v) throw new Error(`no state ${name} on ${c.name}`);
+    return Array.isArray(v) ? v[0] : v;
+  };
   const num = (u: string) => Number(values.get(u) ?? 0);
 
   const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -342,14 +351,16 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
       case 'Jalousie': {
         const flags = { up: st(c, 'up'), down: st(c, 'down') };
         const pos = st(c, 'position');
-        if (v === 'fullup') animate(c, 0, 5000, flags);
-        else if (v === 'fulldown') animate(c, 1, 5000, flags);
+        if (v === 'fullup') { setState(st(c, 'targetPosition'), 0); animate(c, 0, 5000, flags); }
+        else if (v === 'fulldown') { setState(st(c, 'targetPosition'), 1); animate(c, 1, 5000, flags); }
         else if (v === 'up') animate(c, 0, 5000, flags);
         else if (v === 'down') animate(c, 1, 5000, flags);
         else if (v === 'stop') stopAnim(c, flags);
         else if (v === 'shade') { animate(c, 0.7, 3000, flags); setState(st(c, 'shadePosition'), 1); }
         else if (v === 'auto') setState(st(c, 'autoActive'), 1);
-        else if (v === 'manualposition') animate(c, Math.min(1, Math.max(0, parseFloat(args[0]) / 100)), 3000, flags);
+        else if (v === 'noauto') setState(st(c, 'autoActive'), 0);
+        else if (v === 'manuallamelle') { const t = Math.min(1, Math.max(0, parseFloat(args[0]) / 100)); setState(st(c, 'targetPositionLamelle'), t); setState(st(c, 'shadePosition'), t); }
+        else if (v === 'manualposition') { const t = Math.min(1, Math.max(0, parseFloat(args[0]) / 100)); setState(st(c, 'targetPosition'), t); animate(c, t, 3000, flags); }
         else return 404;
         void pos;
         return 200;
@@ -396,7 +407,8 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
           const m = parseInt(args[0], 10);
           if (![0, 1, 2, 3].includes(m)) return 400;
           setState(mode, m);
-          setState(entries, JSON.stringify([{ start: nowSec() - LOX_EPOCH, end: 0, reason: m === 1 ? 3 : m === 0 ? 4 : 5, level: -1, severity: -1, source: null, isTimer: true }]));
+          const until = args[1] ? parseInt(args[1], 10) : 0;
+          setState(entries, JSON.stringify([{ start: nowSec() - LOX_EPOCH, end: Number.isFinite(until) ? until : 0, reason: m === 1 ? 3 : m === 0 ? 4 : m === 3 ? 11 : 5, level: -1, severity: -1, source: null, isTimer: true }]));
           if (m === 1) syncTarget(); else if (m === 0) setState(tgt, num(comfort) - 3.5); else if (m === 3 && args[2]) setState(tgt, parseFloat(args[2]));
         } else if (v === 'stopoverride') {
           setState(entries, '[]'); setState(mode, 1); syncTarget();
@@ -404,6 +416,16 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
         else if (v === 'setoperatingmode') setState(st(c, 'operatingMode'), parseInt(args[0], 10));
         else return 404;
         return 200;
+      }
+      case 'CentralLightController': {
+        const ids = (c.details?.controls as { uuid: string }[] | undefined) ?? [];
+        for (const { uuid } of ids) { const l = controls[uuid]; if (l) setState(st(l, 'activeMoods'), v === 'on' ? '[1]' : '[778]'); }
+        return v === 'on' || v === 'reset' ? 200 : 404;
+      }
+      case 'CentralJalousie': {
+        const ids = (c.details?.controls as { uuid: string }[] | undefined) ?? [];
+        for (const { uuid } of ids) { const b = controls[uuid]; if (!b) continue; const fl = { up: st(b, 'up'), down: st(b, 'down') }; if (v === 'fullup') animate(b, 0, 5000, fl); else if (v === 'fulldown') animate(b, 1, 5000, fl); else if (v === 'stop') stopAnim(b, fl); }
+        return ['fullup', 'fulldown', 'stop', 'shade', 'auto', 'noauto'].includes(v) ? 200 : 404;
       }
       default: return 404;
     }
@@ -553,7 +575,7 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
     if (cmd === 'jdev/sps/enablebinstatusupdate') {
       reply(c, cmd, '1');
       c.subscribed = true;
-      later(() => { if (c.ws.readyState === WebSocket.OPEN) sendEvents(c, [...states.keys()], true); }, 20);
+      later(() => { if (c.ws.readyState === WebSocket.OPEN) sendEvents(c, [...states.keys()], true); }, o.initialTablesDelayMs);
       return;
     }
     if (cmd.startsWith('binstatisticdata/')) {
@@ -576,10 +598,11 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
       return;
     }
     if (cmd.startsWith('jdev/sps/io/')) {
-      const uuid = parts[3];
-      const ctrl = controls[uuid];
+      let ctrl = allControls[`${parts[3]}/${parts[4]}`]; // a light circuit: jdev/sps/io/{parent}/AI1/{cmd}
+      let subIdx = 5;
+      if (!ctrl) { ctrl = allControls[parts[3]]; subIdx = 4; }
       if (!ctrl) { reply(c, cmd, 'unknown control', 404); return; }
-      const sub = parts.slice(4).join('/');
+      const sub = parts.slice(subIdx).join('/');
       if (ctrl.isSecured && sub !== 'gethistory' && sub !== 'state' && sub !== 'all') { reply(c, cmd, 'visualization password required (use jdev/sps/ios)', 500); return; }
       if (sub === 'gethistory') { reply(c, cmd, JSON.stringify(historyEntries(nowSec(), ctrl.type))); return; }
       const code = handleIo(ctrl, sub);
@@ -639,6 +662,14 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
       }
       if (url === '/__mock/tokens') return send(JSON.stringify({ count: tokens.size }));
       if (url === '/__mock/fenc') { o.fencMode = (q.get('mode') ?? 'body') as typeof o.fencMode; return send('{"ok":true}'); }
+      if (url === '/__mock/stop-anims') {
+        for (const c of Object.values(controls)) {
+          if (!['Gate', 'Jalousie', 'Window'].includes(c.type)) continue;
+          stopAnim(c, { up: c.states?.up ? st(c, 'up') : undefined, down: c.states?.down ? st(c, 'down') : undefined, active: c.states?.active ? st(c, 'active') : c.states?.direction ? st(c, 'direction') : undefined });
+        }
+        return send('{"ok":true}');
+      }
+      if (url === '/__mock/initial-delay') { o.initialTablesDelayMs = Number(q.get('ms') ?? 20); return send('{"ok":true}'); }
       if (url === '/__mock/latency') { o.latencyMs = Number(q.get('ms') ?? 0); return send('{"ok":true}'); }
       if (url === '/__mock/commands') return send(JSON.stringify(commandLog));
       res.writeHead(404); res.end('not found'); return;

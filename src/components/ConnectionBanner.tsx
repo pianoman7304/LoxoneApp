@@ -58,7 +58,7 @@ export function ConnectionBanner() {
       <span className="grow">
         <b>{TEXT[conn.phase] ?? conn.phase}</b>
         {conn.detail && conn.phase !== 'connecting' ? ` – ${conn.detail}` : ''}
-        {stale || conn.phase !== 'connected' ? <> · showing data from {ago(last, now)}{retry}</> : null}
+        {stale || conn.phase !== 'connected' ? <> · {last ? `showing data from ${ago(last, now)}` : 'no data yet'}{retry}</> : null}
       </span>
       {conn.phase === 'needs-login' ? <Link to="/login" className="btn" style={{ minHeight: 44 }}>Sign in</Link>
         : conn.phase === 'offline' || conn.phase === 'degraded' ? <button onClick={() => connection.reconnect()}>Retry</button> : null}

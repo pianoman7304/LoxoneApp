@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../../app/appStore';
 import { useHouseMapping } from '../../app/house';
-import { useDerived } from '../../app/hooks';
+import { useDerived, useStatesReady } from '../../app/hooks';
 import { type Capabilities, type Renderer, decideRenderer, detectCapabilities } from '../../lib/house/capability';
 import type { LoxRoomRef } from '../../lib/house/mapping';
 import { type HouseMode, type RoomOverlay, computeOverlay } from '../../lib/house/overlay';
@@ -65,8 +65,14 @@ export function useHouseData(): HouseData {
   const level = (['all', 'UG', 'EG', 'OG'] as const).find((l) => l === sp.get('level')) ?? house.level;
 
   const controls = useMemo(() => [...effective.values()].flatMap((l) => model.controlsInRoom(l.uuid)).concat(model.topLevelControls.filter((c) => c.type === 'Alarm')), [effective, model]);
-  const overlays = useDerived(controls, (read) => (modelRooms ? computeOverlay({ structure: model, read, modelRooms: modelRooms.map((m) => ({ id: m.id, displayName: m.displayName, areaM2: m.areaM2 })), mapping: effective, mode }) : {}), [modelRooms, effective, mode]);
+  const ready = useStatesReady();
+  const computed = useDerived(controls, (read) => (modelRooms ? computeOverlay({ structure: model, read, modelRooms: modelRooms.map((m) => ({ id: m.id, displayName: m.displayName, areaM2: m.areaM2 })), mapping: effective, mode }) : {}), [modelRooms, effective, mode]);
 
+  // before the first states arrive every room is "waiting for data": no tint, no badge (a default is not a fact, P0-6)
+  const overlays = useMemo<Record<string, RoomOverlay>>(() => {
+    if (ready || !modelRooms) return computed;
+    return Object.fromEntries(modelRooms.map((m) => [m.id, { tint: null, intensity: 0, badge: null, mapped: effective.has(m.id), aria: `${m.displayName}, waiting for data` } satisfies RoomOverlay]));
+  }, [ready, computed, modelRooms, effective]);
   const caps = useMemo<Capabilities>(() => detectCapabilities(house.perfFallback), [house.perfFallback]);
   const renderer = decideRenderer(caps, rendererPref);
   // the Loxone name (trimmed, level prefix stripped) when the link is 1:1; with several model rooms on one Loxone room each keeps its own name

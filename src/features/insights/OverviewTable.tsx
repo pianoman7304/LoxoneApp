@@ -36,7 +36,7 @@ function Row({ item, live, compare, selected, canSelect, onOpen, onToggle, hidde
       <th scope="row"><button className="linklike" onClick={onOpen} aria-label={`Open the chart of ${item.title}`}>{item.title}</button></th>
       <td className="num" data-testid="ov-now">{fmt(live ?? (result ? result.series.v[result.series.v.length - 1] : undefined))}</td>
       <td className="num ov-range" data-testid="ov-range">{ext ? `${fmt(ext[0])} – ${fmt(ext[1])}` : '–'}</td>
-      <td className="ov-spark"><Spark series={result?.series ?? null} /></td>
+      <td className="ov-spark"><Spark series={result?.series ?? null} range={result ? { from: result.from, to: result.to } : undefined} /></td>
     </tr>
   );
 }

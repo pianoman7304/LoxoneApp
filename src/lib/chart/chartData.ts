@@ -51,6 +51,38 @@ export function isolatedPoints(v: (number | null)[]): number[] {
   return out;
 }
 
+/** Index of the last non-null value, or -1. */
+export function lastValueIndex(v: (number | null)[]): number {
+  for (let i = v.length - 1; i >= 0; i--) if (v[i] !== null && v[i] !== undefined) return i;
+  return -1;
+}
+
+/** Points that always get a visible dot: lone samples (no neighbours) and the LAST point (the "now" of the series). */
+export function markedPoints(v: (number | null)[]): number[] {
+  const out = new Set(isolatedPoints(v));
+  const last = lastValueIndex(v);
+  if (last >= 0) out.add(last);
+  return [...out].sort((a, b) => a - b);
+}
+
+/** Seconds between the first and the last real sample of a series. */
+export function coverageSec(s: { t: number[]; v: (number | null)[] }): number {
+  let first = -1, last = -1;
+  for (let i = 0; i < s.v.length; i++) if (s.v[i] !== null && s.v[i] !== undefined) { if (first < 0) first = i; last = i; }
+  return first < 0 ? 0 : s.t[last] - s.t[first];
+}
+
+/** A series covers less than 2 % of its window, or less than 10 minutes: too little to call a chart (P0-4a). */
+export const COLLECTING_FRACTION = 0.02;
+export const COLLECTING_MIN_SEC = 600;
+export function collectingThresholdSec(range: { from: number; to: number }): number {
+  return Math.max((range.to - range.from) * COLLECTING_FRACTION, COLLECTING_MIN_SEC);
+}
+/** "Collecting" is judged by the TIME the data covers, not by how many samples there are (two samples 40 s apart are not a chart). */
+export function isCollecting(source: string, s: { t: number[]; v: (number | null)[] }, range: { from: number; to: number }): boolean {
+  return source === 'local' && coverageSec(s) < collectingThresholdSec(range);
+}
+
 /** Y range with padding and a minimum span of two display steps (no duplicate ticks on a constant series). */
 export function yRangeOf(min: number, max: number, digits: number, o: { bars?: boolean; fixed?: [number, number] | null; digital?: boolean } = {}): [number, number] {
   if (o.fixed) return o.fixed;

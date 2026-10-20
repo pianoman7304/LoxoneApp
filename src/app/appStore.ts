@@ -22,6 +22,8 @@ export interface Settings {
   house: HouseSettings;
   /** P0-2: per host, whether the user approved ('approved') or declined an unencrypted token exchange when fenc fails. Absent = ask. */
   fencFallback: Record<string, 'approved' | 'declined'>;
+  /** P1-1e: show raw STATES and control type names on device pages */
+  expertDetails: boolean;
 }
 
 export interface HouseSettings {
@@ -40,7 +42,7 @@ export interface HouseSettings {
 export interface Toast { id: number; text: string; kind: 'info' | 'error' | 'success' }
 export interface BridgeDefaults { host: string; port: number; tls: boolean; user: string; serial: string; readOnly: boolean; mock: boolean }
 
-export const defaultSettings: Settings = { readOnly: false, favourites: null, pinnedRooms: null, floorOverrides: {}, theme: 'system', miniserverTz: DEFAULT_MINISERVER_TZ, floorsPromptDismissed: false, fencFallback: {}, house: { renderer: 'auto', mode: 'lights', level: 'all', map: {}, perfFallback: false, surroundings: false, style: 'model' } };
+export const defaultSettings: Settings = { readOnly: false, favourites: null, pinnedRooms: null, floorOverrides: {}, theme: 'system', miniserverTz: DEFAULT_MINISERVER_TZ, floorsPromptDismissed: false, fencFallback: {}, expertDetails: false, house: { renderer: 'auto', mode: 'lights', level: 'all', map: {}, perfFallback: false, surroundings: false, style: 'model' } };
 
 function load<T>(key: string, fallback: T): T {
   try {
@@ -64,6 +66,8 @@ export interface AppState {
   conn: ConnectionState;
   /** true while showing cached structure/values that have not been confirmed by the Miniserver in this session */
   stale: boolean;
+  /** state values are known (a cached snapshot or the first live frame): before that nothing may show a default as a fact (P0-6) */
+  statesReady: boolean;
   snapshotAt: number | null;
   settings: Settings;
   bridge: BridgeDefaults | null;
@@ -85,6 +89,7 @@ export const useApp = create<AppState>((set, get) => ({
   model: null,
   conn: { phase: 'idle' },
   stale: false,
+  statesReady: false,
   snapshotAt: null,
   settings: load<Settings>('lox.settings.v1', defaultSettings),
   bridge: null,

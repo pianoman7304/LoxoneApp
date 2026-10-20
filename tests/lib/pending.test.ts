@@ -100,12 +100,12 @@ describe('ack states per control type', () => {
   it('uses the type-specific states, not any state', () => {
     const irc = ctl('IRoomControllerV2', { tempActual: 'a', comfortTemperatureOffset: 'b', overrideEntries: 'c', comfortTemperature: 'd', openWindow: 'e' });
     expect(ackStateUuids(irc).sort()).toEqual(['b', 'c', 'd']);
-    expect(ackStateUuids(ctl('Jalousie', { position: 'p', up: 'u', down: 'd', targetPosition: 't', shadePosition: 's' })).sort()).toEqual(['d', 't', 'u']);
+    expect(ackStateUuids(ctl('Jalousie', { position: 'p', up: 'u', down: 'd', targetPosition: 't', shadePosition: 's' })).sort()).toEqual(['d', 's', 't', 'u']);
     expect(ackStateUuids(ctl('Switch', { active: 'a', other: 'o' }))).toEqual(['a']);
     expect(ackStateUuids(ctl('Dimmer', { position: 'p', active: 'a' }))).toEqual(['p']);
     expect(ackStateUuids(ctl('LightControllerV2', { activeMoods: 'm', moodList: 'l' }))).toEqual(['m']);
     expect(ackStateUuids(ctl('Gate', { active: 'a', position: 'p', preventOpen: 'x' })).sort()).toEqual(['a', 'p']);
-    expect(ackStateUuids(ctl('Alarm', { armed: 'a', level: 'l', armedAt: 'x' })).sort()).toEqual(['a', 'l']);
+    expect(ackStateUuids(ctl('Alarm', { armed: 'a', level: 'l', armedAt: 'x', nextLevel: 'n' })).sort()).toEqual(['a', 'l', 'x']); // a delayed arm changes armedAt first
   });
   it('falls back to any state for unknown types or missing state names', () => {
     expect(ackStateUuids(ctl('Exotic', { a: '1', b: ['2', '3'] }))).toEqual(['1', '2', '3']);

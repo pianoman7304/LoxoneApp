@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { VisuCooldownError, useVisuPrompt, visuGuard } from '../app/visu';
+import { useBackdropGuard } from './Confirm';
 
 /** Bottom sheet that asks for the visualization password of a secured control. Memory only. */
 export function VisuPasswordSheet() {
@@ -9,6 +10,7 @@ export function VisuPasswordSheet() {
   const [error, setError] = useState<string | null>(null);
   const [wait, setWait] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const backdrop = useBackdropGuard(() => prompt?.resolve(null), 400, prompt);
 
   useEffect(() => { if (prompt) { setPw(''); setError(null); setBusy(false); setWait(visuGuard.blockedForSec(prompt.scope)); setTimeout(() => input.current?.focus(), 30); } }, [prompt]);
   // cooldown after three wrong passwords: count down, then allow again
@@ -48,7 +50,7 @@ export function VisuPasswordSheet() {
   };
 
   return (
-    <div className="confirm-back" role="presentation" onClick={() => prompt.resolve(null)}>
+    <div className="confirm-back" role="presentation" onClick={backdrop} data-testid="visu-back">
       <form className="confirm" role="dialog" aria-modal="true" aria-label="Visualization password" onClick={(e) => e.stopPropagation()} onSubmit={submit} data-testid="visu-sheet">
         <h3>Password required</h3>
         <p className="note">“{prompt.controlName}” is protected. Enter the visualization password. It is kept in memory for 5 minutes and never saved.</p>

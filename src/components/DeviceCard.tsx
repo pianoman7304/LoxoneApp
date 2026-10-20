@@ -1,7 +1,7 @@
 import { memo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { connection } from '../app/connection';
-import { useControlSummary } from '../app/hooks';
+import { useControlSummary, useStatesReady } from '../app/hooks';
 import { usePending } from '../app/pending';
 import type { LoxControl } from '../lib/loxone/structure';
 import { displayRoomName } from '../lib/house/names';
@@ -17,7 +17,10 @@ interface Props { control: LoxControl; roomName?: string; showRoom?: boolean }
  * icon shows a progress ring.
  */
 export const DeviceCard = memo(function DeviceCard({ control, roomName, showRoom }: Props) {
-  const s = useControlSummary(control);
+  const live = useControlSummary(control);
+  const ready = useStatesReady();
+  // before the first states arrive a default ("Off", "Closed") would be a made-up fact
+  const s = ready ? live : { ...live, primary: '–', secondary: undefined, tone: 'neutral' as const, active: false, tap: null };
   const busy = usePending(control.uuidAction);
   const nav = useNavigate();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);

@@ -76,3 +76,30 @@ describe('overlay alignment and labels', () => {
     expect(s.text).toContain('max 22.0°');
   });
 });
+
+import { collectingThresholdSec, coverageSec, isCollecting, lastValueIndex, markedPoints } from '../../src/lib/chart/chartData';
+describe('collecting is judged by time covered (P0-4a)', () => {
+  const day = { from: 0, to: 86400 };
+  it('two samples 40 s apart are still "collecting"; hours of data are not', () => {
+    expect(isCollecting('local', { t: [1000, 1040], v: [20, 20.1] }, day)).toBe(true);
+    expect(isCollecting('local', { t: [1000], v: [20] }, day)).toBe(true);
+    expect(isCollecting('local', { t: [1000, 1000 + 3 * 3600], v: [20, 21] }, day)).toBe(false);
+    expect(isCollecting('miniserver', { t: [1000, 1040], v: [20, 20.1] }, day)).toBe(false); // Miniserver statistics are never "collecting"
+    expect(isCollecting('both', { t: [1000], v: [20] }, day)).toBe(false);
+  });
+  it('threshold is 2 % of the window, at least 10 minutes', () => {
+    expect(collectingThresholdSec(day)).toBe(1728);
+    expect(collectingThresholdSec({ from: 0, to: 3600 })).toBe(600);
+    expect(collectingThresholdSec({ from: 0, to: 365 * 86400 })).toBeCloseTo(0.02 * 365 * 86400);
+  });
+  it('coverage ignores leading and trailing gaps', () => {
+    expect(coverageSec({ t: [1, 2, 3, 4], v: [null, 5, 6, null] })).toBe(1);
+    expect(coverageSec({ t: [], v: [] })).toBe(0);
+  });
+  it('the last point always gets a dot, plus lone samples', () => {
+    expect(markedPoints([1, 2, 3])).toEqual([2]);
+    expect(markedPoints([1, null, 3, null, 5, 6])).toEqual([0, 2, 5]);
+    expect(markedPoints([null, null])).toEqual([]);
+    expect(lastValueIndex([1, null, 3, null])).toBe(2);
+  });
+});

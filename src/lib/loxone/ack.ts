@@ -9,11 +9,12 @@ const ACK_STATES: Record<string, string[]> = {
   Switch: ['active'], TimedSwitch: ['active'], LightController: ['active'], Pushbutton: ['active'],
   Dimmer: ['position'],
   LightControllerV2: ['activeMoods'],
-  Jalousie: ['up', 'down', 'targetPosition'],
+  Jalousie: ['up', 'down', 'targetPosition', 'targetPositionLamelle', 'autoActive', 'shadePosition'],
   Window: ['position', 'direction', 'targetPosition'],
   Gate: ['active', 'position'],
   IRoomControllerV2: ['comfortTemperatureOffset', 'overrideEntries', 'comfortTemperature'],
-  Alarm: ['armed', 'level'],
+  Alarm: ['armed', 'level', 'armedAt', 'disabledMove'],
+  CentralLightController: [], CentralJalousie: [], CentralGate: [], CentralAlarm: [],
 };
 
 /** state UUIDs (from the control's `states` map) whose change acknowledges a command; every state when the type is not listed */

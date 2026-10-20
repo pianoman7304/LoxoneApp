@@ -38,6 +38,11 @@ export interface RoomOverlay {
   ring?: boolean;
   /** the mode's number for this room (lights on, degrees, ppm, % closed, openings): feeds the per-level summaries */
   value?: number;
+  /**
+   * A coloured OUTLINE instead of a fill (P0-5): the room has humidity but no CO₂ reading. The fill ramp belongs to CO₂ alone, so a
+   * room without a CO₂ sensor can never read as "fresh air"; the outline says "humidity" and the badge carries the number.
+   */
+  outline?: TintToken | null;
   /** another model room of the same Loxone room carries the badge: this one only shows a lighter tint (P1-5d) */
   linked?: boolean;
 }
@@ -63,7 +68,7 @@ function lights(s: StructureModel, r: StateReader, ctrls: LoxControl[], name: st
   const base = { mapped: true, pulse: false };
   if (ls.length === 0) return { ...base, tint: null, intensity: 0, badge: null, aria: `${name}, no lights` };
   if (on === 0) return { ...base, tint: null, intensity: 0, badge: null, aria: `${name}, all ${ls.length === 1 ? 'light' : 'lights'} off` };
-  return { ...base, tint: 'on', intensity: 0.15 + 0.35 * (on / ls.length), badge: { icon: 'bulb', text: String(on), tone: 'on' }, value: on, aria: `${name}, ${on} of ${ls.length} ${ls.length === 1 ? 'light' : 'lights'} on` };
+  return { ...base, tint: 'on', intensity: 0.15 + 0.35 * (on / ls.length), badge: { icon: 'bulb', text: `${on} on`, tone: 'on' }, value: on, aria: `${name}, ${on} of ${ls.length} ${ls.length === 1 ? 'light' : 'lights'} on` };
 }
 
 /** absolute bands for rooms without a room controller: < 18 / 18-20 / 20-23 / 23-25 / > 25 degrees */
@@ -129,14 +134,17 @@ function air(r: StateReader, ctrls: LoxControl[], name: string): RoomOverlay {
     }
   }
   if (co2 === undefined && hum === undefined) return { ...base, tint: null, intensity: 0, badge: null, aria: `${name}, no air sensor` };
+  // units on every number: "1153 ppm · 52 %"
   const parts: string[] = [];
-  if (co2 !== undefined) parts.push(`${Math.round(co2)}`);
-  if (hum !== undefined) parts.push(`${Math.round(hum)}%`);
+  if (co2 !== undefined) parts.push(`${Math.round(co2)} ppm`);
+  if (hum !== undefined) parts.push(`${Math.round(hum)} %`);
   const c = co2 !== undefined ? co2Band(co2) : null, h = hum !== undefined ? humidityBand(hum) : null;
-  // CO2 decides the colour; the humidity colour counts only when it is worse than "comfortable" and CO2 is fine
-  const worst = c && c.tint !== 'neutral' ? c : h && h.tint !== 'neutral' ? h : c ?? h!;
-  const said = [co2 !== undefined ? `${Math.round(co2)} ppm CO2, ${c!.word}` : '', hum !== undefined ? `${Math.round(hum)} percent humidity, ${h!.word}` : ''].filter(Boolean).join('; ');
-  return { ...base, tint: worst.tint, intensity: worst.tint === 'neutral' ? 0.25 : 0.55, value: co2 ?? hum, badge: { icon: co2 !== undefined ? 'co2' : 'humidity', text: parts.join(' · '), tone: worst.tone }, aria: `${name}, ${said}` };
+  const said = [co2 !== undefined ? `${Math.round(co2)} ppm CO2, ${c!.word}` : '', hum !== undefined ? `${Math.round(hum)} percent humidity, ${h!.word}${co2 === undefined ? ', no CO2 sensor' : ''}` : ''].filter(Boolean).join('; ');
+  // the FILL is CO2 only. Humidity is an outline (and part of the badge), never a fill colour.
+  const outline: TintToken | null = h ? (h.tone === 'warn' ? 'warn' : 'neutral') : null;
+  const badge: Badge = { icon: co2 !== undefined ? 'co2' : 'humidity', text: parts.join(' · '), tone: c ? c.tone : h!.tone };
+  if (!c) return { ...base, tint: null, intensity: 0, outline, value: hum, badge, aria: `${name}, ${said}` };
+  return { ...base, tint: c.tint, intensity: c.tint === 'neutral' ? 0.25 : 0.55, outline, value: co2, badge, aria: `${name}, ${said}` };
 }
 
 function shading(r: StateReader, ctrls: LoxControl[], name: string): RoomOverlay {
@@ -198,13 +206,22 @@ export function computeOverlay({ structure, read, modelRooms, mapping, mode }: O
   return out;
 }
 
-export interface LegendItem { token: TintToken | 'none'; label: string }
+/** `kind: 'outline'` swatches are hollow; `heading` items are group titles inside the legend row */
+export interface LegendItem { token: TintToken | 'none'; label: string; kind?: 'fill' | 'outline' | 'heading' }
 
 export function legendFor(mode: HouseMode): { title: string; note?: string; items: LegendItem[] } {
   switch (mode) {
     case 'lights': return { title: 'Lights', items: [{ token: 'on', label: 'On (stronger = more)' }, { token: 'none', label: 'All off' }] };
     case 'climate': return { title: 'Temperature', note: 'Relative to the target where a controller exists, otherwise absolute (18 / 20 / 23 / 25°)', items: [{ token: 'band-1', label: 'Very cold' }, { token: 'band-2', label: 'Cool' }, { token: 'band-3', label: 'On target' }, { token: 'band-4', label: 'Warm' }, { token: 'band-5', label: 'Very warm' }] };
-    case 'air': return { title: 'Air', note: 'CO₂ in ppm, humidity in %', items: [{ token: 'neutral', label: '< 800 fresh' }, { token: 'band-4', label: '800–1000' }, { token: 'warn', label: '1000–1400 stuffy' }, { token: 'alert', label: '> 1400 poor' }] };
+    case 'air': return {
+      title: 'Air', note: 'Fill = CO₂ in ppm. Outline = humidity in % (rooms without a CO₂ sensor have no fill).',
+      items: [
+        { token: 'none', kind: 'heading', label: 'CO₂ fill' },
+        { token: 'neutral', label: '< 800 fresh' }, { token: 'band-4', label: '800–1000 fine' }, { token: 'warn', label: '1000–1400 stuffy' }, { token: 'alert', label: '> 1400 poor' },
+        { token: 'none', kind: 'heading', label: 'Humidity outline' },
+        { token: 'neutral', kind: 'outline', label: '30–70 % ok' }, { token: 'warn', kind: 'outline', label: 'too dry / humid' },
+      ],
+    };
     case 'shading': return { title: 'Blinds', items: [{ token: 'shade', label: 'Closed (darker = more)' }, { token: 'none', label: 'Open' }] };
     case 'security': return { title: 'Openings', items: [{ token: 'warn', label: 'Window, door or gate open' }, { token: 'alert', label: 'Open while armed' }, { token: 'none', label: 'All closed' }] };
   }
@@ -218,7 +235,7 @@ export function levelSummary(mode: HouseMode, overlays: Record<string, RoomOverl
   switch (mode) {
     case 'lights': return sum ? `${sum} ${sum === 1 ? 'light' : 'lights'} on` : 'lights off';
     case 'climate': return vals.length ? `${(sum / vals.length).toFixed(1)}° avg` : 'no data';
-    case 'air': { const max = Math.max(...vals, 0); return vals.length ? (max > 100 ? `${Math.round(max)} ppm max` : `${Math.round(max)}%`) : 'no data'; }
+    case 'air': { const max = Math.max(...vals, 0); return vals.length ? (max > 100 ? `${Math.round(max)} ppm max` : `${Math.round(max)} % humidity`) : 'no data'; }
     case 'shading': return vals.length ? `${Math.round(sum / vals.length)}% closed` : 'no blinds';
     case 'security': return sum ? `${sum} open` : 'all closed';
   }

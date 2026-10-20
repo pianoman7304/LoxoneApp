@@ -17,7 +17,7 @@ describe('thermostat commands (P0-1, F01)', () => {
   });
   it('is based on the comfort setpoint, not on tempTarget (Eco at night)', () => {
     const v = ircView(ctl, reader({ comfortTemperature: 21, comfortTemperatureOffset: 0, tempTarget: 17, activeMode: 0 }));
-    expect(v.modeLabel).toBe('Economy');
+    expect(v.modeLabel).toBe('Eco');
     expect(comfortStepCommand(v, 1)).toBe('setComfortModeTemp/21.5');
     expect(comfortStepCommand(v, -1)).toBe('setComfortModeTemp/20.5');
   });
@@ -51,5 +51,35 @@ describe('window/blind jog commands (F43)', () => {
     expect(Commands.blindJogUpStop).toBe('UpOff');
     expect(Commands.blindJogDownStop).toBe('DownOff');
     expect(Commands.blindPosition(120)).toBe('manualPosition/100');
+  });
+});
+
+describe('modes and timers (P1-1a)', () => {
+  const TZ = 'Europe/Zurich';
+  it('offers the controller\'s own timer modes, never Manual, with one label language', async () => {
+    const { ircTimerModes } = await import('../../src/lib/loxone/irc');
+    const c = { ...ctl, details: { timerModes: [{ name: 'Komfort', id: 1 }, { name: 'Abwesend', id: 0 }, { name: 'Gebäudeschutz', id: 2 }, { name: 'Manuell', id: 3 }] } } as LoxControl;
+    expect(ircTimerModes(c)).toEqual([{ id: 1, label: 'Comfort' }, { id: 0, label: 'Eco' }, { id: 2, label: 'Building protection' }]);
+    expect(ircTimerModes(ctl).map((m) => m.id)).toEqual([1, 0, 2]);
+  });
+  it('shows the running app timer with its end converted from Miniserver wall-clock time', async () => {
+    const { activeTimer, unixToLoxLocal } = await import('../../src/lib/loxone/irc').then(async (m) => ({ ...m, ...(await import('../../src/lib/loxone/tz')) }));
+    const end = Date.UTC(2026, 9, 20, 20, 40) / 1000; // 22:40 in Zurich (CEST)
+    const v = { entries: [{ isTimer: true, reason: 3, end: unixToLoxLocal(end, TZ) }] };
+    expect(activeTimer(v, TZ)).toEqual({ label: 'Comfort', endUnix: end });
+    expect(activeTimer({ entries: [{ isTimer: false, reason: 1 }] }, TZ)).toBeNull();
+    expect(activeTimer({ entries: [{ isTimer: true, reason: 4, end: 0 }] }, TZ)).toEqual({ label: 'Eco', endUnix: undefined });
+  });
+  it('formats the countdown and builds the durations', async () => {
+    const { formatRemaining, overrideDurations } = await import('../../src/lib/loxone/irc');
+    expect(formatRemaining(30)).toBe('under a minute');
+    expect(formatRemaining(45 * 60)).toBe('45 min');
+    expect(formatRemaining(80 * 60)).toBe('1 h 20 min');
+    expect(formatRemaining(2 * 3600)).toBe('2 h');
+    const now = Date.UTC(2026, 9, 20, 21, 0) / 1000; // 23:00 local
+    const d = overrideDurations(now, TZ);
+    expect(d.map((x) => x.endUnix - now).slice(0, 3)).toEqual([3600, 7200, 14400]);
+    expect(new Date(d[3].endUnix * 1000).toLocaleTimeString('de-CH', { timeZone: TZ, hour: '2-digit', minute: '2-digit' })).toBe('06:00');
+    expect(d[3].endUnix).toBeGreaterThan(now + 3600);
   });
 });

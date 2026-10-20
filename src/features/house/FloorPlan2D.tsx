@@ -5,7 +5,7 @@ import { boundsOf, pickPolygon } from '../../lib/house/geometry';
 import { type LabelFit, fitLabel } from '../../lib/house/labelFit';
 import { type Level, type ModelRoom, levelViewBox, planUrl, polygonPath } from '../../lib/house/rooms';
 import { measureText } from '../../lib/text';
-import { planOrder, roomFill, usePrefersReducedMotion } from './useHouse';
+import { TINT_VAR, planOrder, roomFill, usePrefersReducedMotion } from './useHouse';
 
 // ------------------------------------------------------------------ walls from floorplan_{L}.svg
 
@@ -274,7 +274,7 @@ export function LevelPlan({ level, rooms, overlays, label, highlightId, focusId,
                 onPointerEnter={(e) => onHover?.(r.id, e)} onPointerMove={(e) => onHover?.(r.id, e)} onPointerLeave={() => onHover?.(null)}>
                 <path
                   d={polygonPath(r.polygon)} data-room={r.id} data-mapped={mapped ? 'true' : 'false'} role="button" tabIndex={overview ? -1 : 0} aria-label={o?.aria ?? r.displayName}
-                  className={`room-shape${hl ? ' is-hl' : ''}`} fill={roomFill(o)} stroke="var(--plan-line)" strokeWidth={1.2} strokeDasharray={mapped ? undefined : '5 4'}
+                  className={`room-shape${hl ? ' is-hl' : ''}`} fill={roomFill(o)} data-outline={o?.outline ?? undefined} stroke={o?.outline ? `var(${TINT_VAR[o.outline]})` : 'var(--plan-line)'} strokeWidth={o?.outline ? 3 : 1.2} strokeDasharray={mapped ? undefined : '5 4'}
                   vectorEffect="non-scaling-stroke" strokeLinejoin="round"
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onOpen(r.id); } }}
                 />

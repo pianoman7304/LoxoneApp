@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { connection } from '../app/connection';
 import { useApp } from '../app/appStore';
 import { defaultFavourites, defaultPinnedRooms } from '../app/favourites';
-import { useDerived, useRoomSummary } from '../app/hooks';
+import { useDerived, useRoomSummary, useStatesReady } from '../app/hooks';
 import { Confirm } from '../components/Confirm';
 import { DeviceCard } from '../components/DeviceCard';
 import { Icon, type UiIcon } from '../components/Icon';
@@ -36,6 +36,12 @@ function StatusStrip({ model }: { model: StructureModel }) {
     }
     return { lights, windows, gates, outside, alarm, power };
   });
+  const ready = useStatesReady();
+  if (!ready) return (
+    <div className="status-strip" data-testid="status-strip" data-ready="false">
+      <Chip icon="shield" label="Alarm" value="–" /><Chip icon="bulb" label="Lights" value="–" /><Chip icon="window" label="Windows" value="–" />
+    </div>
+  );
   return (
     <div className="status-strip" data-testid="status-strip">
       {st.outside && <Chip icon="temp" label="Outside" value={st.outside} />}

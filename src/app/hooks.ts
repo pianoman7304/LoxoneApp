@@ -32,3 +32,6 @@ export function useDerived<T>(controls: LoxControl[], fn: (read: ReturnType<type
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => fn(makeReader(model)), [model, controls, v, ...deps]);
 }
+
+/** false until the first states are known (cached snapshot or first live frame): show "–" instead of defaults (P0-6) */
+export function useStatesReady(): boolean { return useApp((s) => s.statesReady); }

@@ -5,13 +5,14 @@ import { connection } from './app/connection';
 import { Shell } from './components/Shell';
 import { DevicePage } from './features/DevicePage';
 import { Home } from './features/Home';
-import { Insights } from './features/Insights';
 import { Login } from './features/Login';
 import { RoomPage, Rooms } from './features/Rooms';
 import { Search } from './features/Search';
 import { Settings } from './features/Settings';
 
 // The House tab (plan, mapping, overlays) is loaded on demand; the 3D scene is a further chunk inside it.
+// Insights (charts, energy) is loaded on demand too
+const Insights = lazy(() => import('./features/Insights').then((m) => ({ default: m.Insights })));
 const House = lazy(() => import('./features/house/House').then((m) => ({ default: m.House })));
 const RoomMapping = lazy(() => import('./features/house/RoomMapping').then((m) => ({ default: m.RoomMapping })));
 
@@ -41,7 +42,7 @@ export function App() {
         <Route path="rooms" element={<Rooms />} />
         <Route path="rooms/:roomId" element={<RoomPage />} />
         <Route path="device/:id" element={<DevicePage />} />
-        <Route path="insights" element={<Insights />} />
+        <Route path="insights" element={<Suspense fallback={<div className="skeleton house-skeleton" />}><Insights /></Suspense>} />
         <Route path="house" element={<Suspense fallback={<div className="skeleton house-skeleton" />}><House /></Suspense>} />
         <Route path="house/map" element={<Suspense fallback={<div className="skeleton house-skeleton" />}><RoomMapping /></Suspense>} />
         <Route path="search" element={<Search />} />

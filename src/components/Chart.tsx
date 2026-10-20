@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import uPlot from 'uplot';
-import { type ChartLine, buildChartData, isolatedPoints, xRangeOf, yIncrs, yRangeOf, yTickLabels } from '../lib/chart/chartData';
+import { type ChartLine, buildChartData, markedPoints, xRangeOf, yIncrs, yRangeOf, yTickLabels } from '../lib/chart/chartData';
 import { formatDigits, formatValue } from '../lib/loxone/format';
 import { useThemeVersion } from '../lib/themeVersion';
 import type { Series } from '../lib/loxone/rollup';
@@ -53,7 +53,7 @@ export function Chart({ lines, range, format, height = 180, onScrub, label, yRan
     const stepSec = bars && primary.t.length > 1 ? primary.t[1] - primary.t[0] : 0;
     const digital = !!primary.digital;
     const xr = xRangeOf(range, bars, stepSec);
-    const iso = (i: number) => isolatedPoints(model.data[i + 1] as (number | null)[]);
+    const iso = (i: number) => (bars && i === 0 ? [] : markedPoints(model.data[i + 1] as (number | null)[]));
     const stepped = (l: ChartLine, i: number) => (i === 0 ? !!(primary.digital || primary.step) : !!(l.dashed || l.hold));
     const opts: uPlot.Options = {
       width: el.clientWidth || 300,
@@ -87,8 +87,8 @@ export function Chart({ lines, range, format, height = 180, onScrub, label, yRan
             fill: i === 0 && bars ? colour : undefined,
             paths: i === 0 && bars ? uPlot.paths.bars!({ size: [0.7, 40], radius: 0.15 }) : stepped(l, i) ? uPlot.paths.stepped!({ align: 1 }) : uPlot.paths.linear!(),
             spanGaps: false,
-            // a lone sample (or a point between two gaps) has no line: show it as a dot
-            points: isolated.length ? { show: true, size: 6, fill: colour, stroke: css('--surface'), width: 1, filter: () => isolated } : { show: false },
+            // lone samples, points between gaps and ALWAYS the last point get a dot (a chart never looks empty)
+            points: isolated.length ? { show: true, size: 7, fill: colour, stroke: css('--surface'), width: 1.5, filter: () => isolated } : { show: false },
           };
         }),
         ...(model.hasBand ? [

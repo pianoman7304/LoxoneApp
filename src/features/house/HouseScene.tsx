@@ -553,7 +553,7 @@ function SceneContent(p: HouseSceneProps & {
         if (!moved && now - lastMiss.current.t < 300 && Math.hypot(e.clientX - lastMiss.current.x, e.clientY - lastMiss.current.y) < 20) goTo(levelPreset(level));
         lastMiss.current = moved ? { t: 0, x: 0, y: 0 } : { t: now, x: e.clientX, y: e.clientY };
       }} />
-      {rooms.filter(pickable).map((r) => <RoomOutline key={r.id} room={r} mapped={overlays[r.id] ? overlays[r.id].mapped : true} color={cssColor('--plan-wall')} />)}
+      {rooms.filter(pickable).map((r) => <RoomOutline key={r.id} room={r} mapped={overlays[r.id] ? overlays[r.id].mapped : true} color={overlays[r.id]?.outline ? cssColor(TINT_VAR[overlays[r.id].outline!]) : cssColor('--plan-wall')} />)}
     </>
   );
 }

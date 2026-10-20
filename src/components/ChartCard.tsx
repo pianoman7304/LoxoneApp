@@ -7,7 +7,7 @@ import { useStateVersion } from '../app/stateStore';
 import { type RangeKey, type SeriesResult } from '../app/stats/repository';
 import { formatValue } from '../lib/loxone/format';
 import { type SeriesDescriptor, gapThresholdSec, localValue, referenceBands } from '../lib/loxone/statistics';
-import { type ChartLine, chartSummary, lastPointLabel } from '../lib/chart/chartData';
+import { type ChartLine, chartSummary, coverageSec, isCollecting, lastPointLabel } from '../lib/chart/chartData';
 import { Chart, readoutAt } from './Chart';
 
 export const RANGE_KEYS: RangeKey[] = ['1H', '24H', '7D', '30D', '1Y'];
@@ -87,16 +87,22 @@ function useVisible<T extends Element>(): [React.RefObject<T | null>, boolean] {
 
 const COLORS = ['chart-1', 'chart-2', 'chart-3'] as const;
 
+/** "40 s", "12 min", "3 h 05 min" */
+export function fmtSpan(sec: number): string {
+  if (sec < 90) return `${Math.max(1, Math.round(sec))} s`;
+  const m = Math.round(sec / 60);
+  return m < 120 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+}
 const fmtClock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 /** The note under a chart: where the data comes from. */
-function SourceNote({ result, unit, range }: { result: SeriesResult; unit: string; range: RangeKey }) {
+function SourceNote({ result, unit, range, collecting }: { result: SeriesResult; unit: string; range: RangeKey; collecting?: boolean }) {
   void range;
   return (
     <>
       {result.source === 'miniserver' && 'Miniserver statistics'}
       {result.source === 'both' && 'Miniserver statistics + collected on this device'}
-      {result.source === 'local' && `Collected on this device${result.localSince ? ` since ${new Date(result.localSince * 1000).toLocaleDateString()}` : ''}`}
+      {result.source === 'local' && (collecting ? 'Collected on this device' : `Collected on this device${result.localSince ? ` since ${new Date(result.localSince * 1000).toLocaleDateString()}` : ''}`)}
       {result.source === 'none' && (result.error ? `No data (${result.error})` : 'No data in this range')}
       {/[a-zA-Z]/.test(unit) ? ` · ${unit}` : ''}
     </>
@@ -132,7 +138,8 @@ export function ChartCard({ desc, range, title, link, height = 160, colorIndex =
     return out;
   }, [result, tgt.result, target, desc, name, colorIndex]);
   const summary = useMemo(() => (result ? chartSummary(result.series, name === desc.label || desc.label === '' ? name : `${name} ${desc.label}`, range, desc.format).text : ''), [result, name, desc, range]);
-  const collecting = !!result && result.source === 'local' && result.sampleCount < 2;
+  const collecting = !!result && isCollecting(result.source, result.series, { from: result.from, to: result.to });
+  const noPoints = !!result && result.series.t.length === 0;
   const sumId = `cs-${desc.key.replace(/[^a-z0-9]/gi, '')}`;
   // device pages pass the control label as the title: show it once
   const showSub = (title ?? desc.controlName) !== desc.label;
@@ -146,18 +153,25 @@ export function ChartCard({ desc, range, title, link, height = 160, colorIndex =
         {ro && <div className="readout" aria-live="off"><b data-testid="readout-value">{ro.value}</b><span>{scrub === null ? lastPointLabel(ro.t, result!.to, fmtClock) : ro.time}</span></div>}
       </header>
       {!visible || (loading && !result) ? <div className="skeleton" style={{ height }} />
-        : collecting ? (
+        : collecting && noPoints ? (
           <div className="chart-empty collecting" style={{ minHeight: 84 }} data-testid="chart-collecting">
             <div><b>Collecting on this device{result!.localSince ? ` since ${fmtClock(result!.localSince)}` : ''}.</b><br />The chart fills in as values change.</div>
           </div>
         )
-        : lines && result ? <Chart lines={lines} range={{ from: result.from, to: result.to }} format={desc.format} height={height} onScrub={setScrub} label={`${name} ${desc.label}`.trim()}
+        : lines && result ? <>
+          {collecting && (
+            <div className="collecting-note" data-testid="chart-collecting">
+              <b>Collecting on this device{result.localSince ? ` since ${fmtClock(result.localSince)}` : ''}.</b> Only {fmtSpan(coverageSec(result.series))} so far; the dot is the latest value.
+            </div>
+          )}
+          <Chart lines={lines} range={{ from: result.from, to: result.to }} format={desc.format} height={height} onScrub={setScrub} label={`${name} ${desc.label}`.trim()}
           yRange={yRange} fixedRange={desc.fixedRange} bands={referenceBands(desc)} describedBy={sumId} />
+        </>
         : <div className="chart-empty" style={{ height }}>Could not load data</div>}
       {result && (
         <>
-          {!collecting && result.series.t.length > 0 && <p className="chart-summary" id={sumId} data-testid="chart-summary">{summary}</p>}
-          <div className="chart-note" data-testid="chart-source"><SourceNote result={result} unit={unit} range={range} /></div>
+          {!noPoints && <p className="chart-summary" id={sumId} data-testid="chart-summary">{summary}</p>}
+          <div className="chart-note" data-testid="chart-source"><SourceNote result={result} unit={unit} range={range} collecting={collecting} /></div>
         </>
       )}
     </div>

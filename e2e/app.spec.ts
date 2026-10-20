@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { card, gotoTab, loginDemo, mockGet, mockSet, openDevice } from './helpers';
+import { card, gotoTab, loginDemo, mockGet, mockSet, openDevice, settledChartMarks } from './helpers';
 
 test.beforeEach(async () => {
   await mockSet('Licht Wohnen', 'activeMoods', '[778]');
@@ -145,15 +145,17 @@ test.describe('command semantics (P0-1, P0-2, P0-3)', () => {
     await loginDemo(page);
     await openDevice(page, 'Raumregler Wohnen');
     await expect(page.getByTestId('target-temp')).toHaveText('21.5°');
-    await expect(page.getByTestId('irc-mode')).toHaveText('Economy');
+    await expect(page.getByTestId('irc-mode')).toHaveText('Eco');
     await page.getByTestId('irc-plus').click();
     await expect(page.getByTestId('target-temp')).toHaveText('22.0°');
+    await expect.poll(async () => ((await mockGet('/__mock/commands')) as string[]).some((l) => l.endsWith('/setComfortModeTemp/22.0'))).toBeTruthy();
     const log: string[] = await mockGet('/__mock/commands');
-    expect(log.some((l) => l.endsWith('/setComfortModeTemp/22.0'))).toBeTruthy();
     expect(log.some((l) => /setComfortTemperature/i.test(l))).toBeFalsy();
     await expect(page.getByTestId('irc-note')).toContainText('until the end of the comfort period');
-    await page.getByTestId('irc-comfort-2h').click();
+    await page.getByTestId('irc-mode-1').click(); // Comfort, for the default 2 h
     await expect(page.getByTestId('irc-stop-override')).toBeVisible();
+    await expect(page.getByTestId('irc-timer')).toContainText(/Comfort until \d\d:\d\d/);
+    await expect(page.getByTestId('irc-timer')).toContainText(/in (1 h 5\d|2 h|1 h 59) ?(min)?/);
     await page.getByTestId('irc-stop-override').click();
     await expect(page.getByTestId('irc-stop-override')).toHaveCount(0);
     const log2: string[] = await mockGet('/__mock/commands');
@@ -198,24 +200,25 @@ test.describe('command semantics (P0-1, P0-2, P0-3)', () => {
 });
 
 test.describe('pending/ack on device pages (P0-2, R2-04)', () => {
-  test('thermostat +: the buttons lock while in flight, "Still sending…" shows after 4 s, and only one command is sent', async ({ page }) => {
+  test('thermostat +: three quick taps accumulate to +1.5 and send ONE command; the pending target shows at once (P1-1a)', async ({ page }) => {
     for (const [st, v] of [['comfortTemperature', 21.5], ['comfortTemperatureOffset', 0], ['activeMode', 1], ['tempTarget', 21.5], ['overrideEntries', '[]']] as const) await mockSet('Raumregler Wohnen', st, v);
     await loginDemo(page);
     await openDevice(page, 'Raumregler Wohnen');
     const before: string[] = await mockGet('/__mock/commands');
-    await mockGet('/__mock/latency?ms=5200');
+    await mockGet('/__mock/latency?ms=1500');
     try {
-      await page.getByTestId('irc-plus').click();
-      await expect(page.getByTestId('irc-plus')).toBeDisabled();
-      await expect(page.getByTestId('irc-plus')).toHaveAttribute('aria-busy', 'true');
-      await expect(page.getByTestId('irc-minus')).toBeDisabled(); // the whole control is locked, not just the pressed button
-      await page.getByTestId('irc-plus').click({ force: true }); // a second tap is ignored
-      await expect(page.getByTestId('pending-note').first()).toHaveText(/Still sending/, { timeout: 6000 });
-      await expect(page.getByTestId('target-temp')).toHaveText('22.0°', { timeout: 8000 });
-      await expect(page.getByTestId('irc-plus')).toBeEnabled();
+      for (let i = 0; i < 3; i++) await page.getByTestId('irc-plus').click();
+      await expect(page.getByTestId('target-temp')).toHaveText('23.0°');
+      await expect(page.getByTestId('target-temp')).toHaveAttribute('data-pending', 'true');
+      await expect(page.getByTestId('irc-pending')).toHaveText('Setting 23.0°…');
+      await expect(page.getByTestId('irc-plus')).toBeEnabled(); // taps are never dropped: the stepper is not locked
+      await expect(page.getByTestId('target-temp')).not.toHaveAttribute('data-pending', 'true', { timeout: 10_000 });
+      await expect(page.getByTestId('target-temp')).toHaveText('23.0°');
     } finally { await mockGet('/__mock/latency?ms=0'); }
     const after: string[] = await mockGet('/__mock/commands');
-    expect(after.slice(before.length).filter((l) => l.includes('setComfortModeTemp')).length).toBe(1);
+    const sent = after.slice(before.length).filter((l) => l.includes('setComfortModeTemp'));
+    expect(sent.length).toBe(1);
+    expect(sent[0]).toMatch(/setComfortModeTemp\/23\.0$/);
     await mockSet('Raumregler Wohnen', 'comfortTemperatureOffset', 0);
   });
 
@@ -229,6 +232,7 @@ test.describe('pending/ack on device pages (P0-2, R2-04)', () => {
     await page.getByTestId('visu-input').fill('visu');
     await page.getByTestId('visu-submit').click();
     await expect(page.getByTestId('visu-sheet')).toHaveCount(0);
+    await expect(page.getByTestId('gate-bar')).toBeVisible();
     // the gate moves for ~6 s: its state changes (ack) so the lock is gone, and exactly one secured command was sent
     await expect(page.getByTestId('detail-value')).not.toHaveText('Closed', { timeout: 8000 });
     const log: string[] = await mockGet('/__mock/commands');
@@ -240,12 +244,109 @@ test.describe('pending/ack on device pages (P0-2, R2-04)', () => {
   });
 });
 
+test.describe('confirm before opening (P0-3) and sheet interaction (P1-9)', () => {
+  test('an unsecured door/gate pushbutton asks first; Cancel sends nothing, Open sends one pulse', async ({ page }) => {
+    await loginDemo(page);
+    await openDevice(page, 'Garagentor Taster');
+    const c = page.getByTestId('push');
+    const before: string[] = await mockGet('/__mock/commands');
+    await c.click();
+    await expect(page.getByRole('alertdialog', { name: /Open Garagentor Taster/ })).toBeVisible();
+    await page.getByTestId('confirm-no').click();
+    await expect(page.getByTestId('confirm-yes')).toHaveCount(0);
+    expect(((await mockGet('/__mock/commands')) as string[]).length).toBe(before.length);
+    await c.click();
+    await page.getByTestId('confirm-yes').click();
+    await expect.poll(async () => ((await mockGet('/__mock/commands')) as string[]).slice(before.length).filter((l) => l.endsWith('/pulse')).length).toBe(1);
+  });
+
+  test('a doorbell is not an opener: no confirmation', async ({ page }) => {
+    await loginDemo(page);
+    await openDevice(page, 'Türklingel Gong');
+    const before: string[] = await mockGet('/__mock/commands');
+    await page.getByTestId('push').click();
+    await expect.poll(async () => ((await mockGet('/__mock/commands')) as string[]).slice(before.length).filter((l) => l.endsWith('/pulse')).length).toBe(1);
+    await expect(page.getByTestId('confirm-yes')).toHaveCount(0);
+  });
+
+  test('a double tap on a secured button keeps the password sheet open (backdrop taps right after opening are ignored)', async ({ page }) => {
+    await mockSet('Garagentor', 'position', 0);
+    await loginDemo(page);
+    await openDevice(page, 'Garagentor');
+    await page.getByTestId('gate-open').dblclick({ delay: 80 });
+    await expect(page.getByTestId('visu-sheet')).toBeVisible();
+    await page.waitForTimeout(600);
+    await page.getByTestId('visu-back').click({ position: { x: 4, y: 4 } }); // a deliberate backdrop tap, after the guard time, cancels
+    await expect(page.getByTestId('visu-sheet')).toHaveCount(0);
+  });
+
+  test('the gate shows its position bar; Stop is disabled while it stands still', async ({ page }) => {
+    await mockGet('/__mock/stop-anims'); // an earlier test may have left the gate moving
+    await mockSet('Garagentor', 'position', 0.4);
+    await loginDemo(page);
+    await openDevice(page, 'Garagentor');
+    await expect(page.getByTestId('gate-bar')).toContainText('40% open');
+    await expect(page.getByTestId('gate-stop')).toBeDisabled();
+    await mockSet('Garagentor', 'preventOpen', 1);
+    await expect(page.getByTestId('gate-open')).toBeDisabled();
+    await expect(page.getByTestId('gate-blocked')).toContainText('Opening is blocked');
+    await mockSet('Garagentor', 'preventOpen', 0);
+    await mockSet('Garagentor', 'position', 0);
+  });
+
+  test('the blind page has a position slider, slats and Auto with its real state; Stop is a plain button', async ({ page }) => {
+    await loginDemo(page);
+    await openDevice(page, 'Beschattung Süd');
+    await expect(page.getByTestId('blind-glyph')).toBeVisible();
+    await expect(page.getByTestId('slider-position')).toBeVisible();
+    await expect(page.getByTestId('slider-shadePosition')).toBeVisible();
+    await expect(page.getByTestId('blind-auto')).toHaveAttribute('aria-checked', 'true');
+    const stop = page.getByTestId('blind-stop');
+    expect(await stop.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(await page.getByTestId('blind-shade').evaluate((el) => getComputedStyle(el).backgroundColor));
+    await page.getByTestId('blind-auto').click();
+    await expect(page.getByTestId('blind-auto')).toHaveAttribute('aria-checked', 'false');
+    await page.getByTestId('blind-auto').click();
+    await expect(page.getByTestId('blind-auto')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  test('a light has circuit dimmers under its moods', async ({ page }) => {
+    await loginDemo(page);
+    await openDevice(page, 'Licht Wohnen');
+    await expect(page.getByTestId('circuits').getByTestId('circuit')).toHaveCount(3);
+    const first = page.getByTestId('circuit').first();
+    await first.getByTestId('circuit-switch').click();
+    await expect(first.getByTestId('circuit-switch')).toHaveAttribute('aria-checked', 'true');
+    await mockSet('Licht Wohnen', 'activeMoods', '[778]');
+  });
+
+  test('expert details: type names and raw STATES only when switched on', async ({ page }) => {
+    await loginDemo(page);
+    await openDevice(page, 'Beschattung Süd');
+    await expect(page.getByTestId('states-table')).toHaveCount(0);
+    await expect(page.getByTestId('expert-type')).toHaveCount(0);
+    await expect(page.getByText('Jalousie')).toHaveCount(0);
+    await page.goto('/settings');
+    await page.getByTestId('expert-switch').click();
+    await openDevice(page, 'Beschattung Süd');
+    await expect(page.getByTestId('states-table')).toBeVisible();
+    await expect(page.getByTestId('expert-type')).toHaveText('Jalousie');
+  });
+
+  test('the alarm offers the arm modes of the structure file (delayedon/1, on/0, on/1)', async ({ page }) => {
+    await mockSet('Alarmanlage', 'armed', 0);
+    await loginDemo(page);
+    await openDevice(page, 'Alarmanlage');
+    await expect(page.getByTestId('alarm-arm')).toBeVisible();
+    await expect(page.getByTestId('alarm-arm-home')).toBeVisible();
+    await expect(page.getByTestId('alarm-arm-now')).toBeVisible();
+  });
+});
+
 test.describe('secured controls and sign-out (P0-4, P0-10)', () => {
   test('three wrong passwords start a 30 s cooldown with a countdown; the submit button is disabled', async ({ page }) => {
     await loginDemo(page);
     await openDevice(page, 'Alarmanlage');
     await page.getByTestId('alarm-arm').click();
-    await page.getByTestId('confirm-yes').click();
     for (let i = 0; i < 3; i++) {
       await page.getByTestId('visu-input').fill(`wrong${i}`);
       await page.getByTestId('visu-submit').click();
@@ -265,7 +366,6 @@ test.describe('secured controls and sign-out (P0-4, P0-10)', () => {
     await openDevice(page, 'Alarmanlage');
     await expect(page.getByTestId('secured-note')).toBeVisible();
     await page.getByTestId('alarm-arm').click();
-    await page.getByTestId('confirm-yes').click();
     await expect(page.getByTestId('visu-sheet')).toBeVisible();
     await page.getByTestId('visu-input').fill('nope');
     await page.getByTestId('visu-submit').click();
@@ -275,11 +375,11 @@ test.describe('secured controls and sign-out (P0-4, P0-10)', () => {
     await expect(page.getByTestId('visu-sheet')).toHaveCount(0);
     await expect(page.getByTestId('detail-value')).toHaveText('Armed');
     const log: string[] = await mockGet('/__mock/commands');
-    expect(log.some((l) => /jdev\/sps\/ios\/[0-9a-f]+\/[0-9a-f-]+\/on$/.test(l))).toBeTruthy();
-    expect(log.some((l) => /jdev\/sps\/io\/[0-9a-f-]+\/on$/.test(l))).toBeFalsy();
+    expect(log.some((l) => /jdev\/sps\/ios\/[0-9a-f]+\/[0-9a-f-]+\/delayedon\/1$/.test(l))).toBeTruthy();
+    expect(log.some((l) => /jdev\/sps\/io\/[0-9a-f-]+\/(delayed)?on/.test(l))).toBeFalsy();
     // second action within 5 minutes: no prompt
-    await page.getByTestId('alarm-disarm').click();
-    await page.getByTestId('confirm-yes').click();
+    await page.getByTestId('alarm-disarm').click(); // secured: the password was the confirmation, no second sheet
+    await expect(page.getByTestId('confirm-yes')).toHaveCount(0);
     await expect(page.getByTestId('detail-value')).toHaveText('Disarmed');
     await expect(page.getByTestId('visu-sheet')).toHaveCount(0);
     // never persisted anywhere
@@ -420,7 +520,8 @@ test.describe('stats for all sensors (P0-8) and Insights v2 (P1-1)', () => {
     await expect(cards.first().locator('canvas')).toBeVisible({ timeout: 40_000 });
     // the chart label is shown once (not "Temperature / Temperature")
     await expect(cards.first().locator('header .t')).toHaveText('Temperature');
-    await expect(cards.first().locator('header .s')).toHaveCount(0);
+    // the thermostat has no statistics of its own: the chart comes from the room's sensor and says so (P0-4d)
+    await expect(cards.first().locator('header .s')).toContainText('Temperatur');
   });
 
   test('P0-1: the x axis is exactly the requested window, whatever the data covers (no multi-year axis)', async ({ page }) => {
@@ -437,10 +538,10 @@ test.describe('stats for all sensors (P0-8) and Insights v2 (P1-1)', () => {
     expect(Math.abs(max - Date.now() / 1000)).toBeLessThan(120);
     for (const r of ['1H', '7D', '30D', '1Y'] as const) {
       await page.getByTestId('range').getByRole('button', { name: r }).click();
-      await page.waitForTimeout(400);
-      const [a, b] = await first.getByTestId('chart').evaluate((el) => [Number((el as HTMLElement).dataset.xMin), Number((el as HTMLElement).dataset.xMax)]);
       const sec = { '1H': 3600, '7D': 7 * 86400, '30D': 30 * 86400, '1Y': 365 * 86400 }[r];
-      expect(b - a, r).toBe(sec);
+      const span = async () => first.getByTestId('chart').evaluate((el) => Number((el as HTMLElement).dataset.xMax) - Number((el as HTMLElement).dataset.xMin)).catch(() => 0);
+      await expect.poll(span, { message: r, timeout: 15_000 }).toBe(sec);
+      const [a, b] = await first.getByTestId('chart').evaluate((el) => [Number((el as HTMLElement).dataset.xMin), Number((el as HTMLElement).dataset.xMax)]);
       // never a year before last year or after this one
       const yr = new Date().getFullYear();
       expect(new Date(a * 1000).getFullYear()).toBeGreaterThanOrEqual(yr - 1);
@@ -586,4 +687,52 @@ test.describe('phone layout (P0-5, P0-6)', () => {
     });
     await expect(page).toHaveURL(/\/rooms$/);
   });
+});
+
+test.describe('chart honesty (P0-4)', () => {
+  const probe = (marks: { series: string; marks: number; collecting: boolean }[]) => {
+    expect(marks.length).toBeGreaterThan(0);
+    for (const m of marks) {
+      // a card either draws a visible mark (line, bars or at least the last-point dot) or says plainly that it has no data yet
+      if (m.marks === -1) expect(m.collecting, `${m.series} draws nothing and does not say why`).toBe(true);
+      else expect(m.marks, `${m.series} has an empty plot`).toBeGreaterThanOrEqual(8);
+    }
+  };
+
+  test('Insights: every card draws a visible mark (24 H)', async ({ page }) => {
+    await loginDemo(page);
+    await gotoTab(page, 'Insights');
+    await expect(page.getByTestId('chart-card').first()).toBeVisible();
+    probe(await settledChartMarks(page));
+  });
+
+  test('thermostat, gate and blind pages: no grid without a mark, even with seconds of local data', async ({ page }) => {
+    await loginDemo(page);
+    await page.waitForTimeout(13_000); // the collector's first sample (8 s) and its flush: a few samples a few seconds apart
+    for (const name of ['Raumregler Wohnen', 'Garagentor', 'Beschattung Süd']) {
+      await openDevice(page, name);
+      await expect(page.getByTestId('chart-card').first()).toBeVisible();
+      probe(await settledChartMarks(page, 4));
+    }
+  });
+});
+
+test('P0-6: before the first states arrive nothing shows a default as a fact; the banner never says "from never"', async ({ page }) => {
+  await mockGet('/__mock/initial-delay?ms=5000');
+  try {
+    await page.addInitScript(() => { try { if (!localStorage.getItem('lox.settings.v1')) localStorage.setItem('lox.settings.v1', JSON.stringify({ floorsPromptDismissed: true })); } catch { /* ignore */ } });
+    await page.goto('/');
+    await page.getByTestId('use-demo').click();
+    await page.getByTestId('login-submit').click();
+    await expect(page.getByRole('heading', { name: 'Bramasole Maienfeld' })).toBeVisible({ timeout: 20_000 });
+    // structure is known, values are not yet
+    await expect(page.getByTestId('status-strip')).toHaveAttribute('data-ready', 'false');
+    await expect(page.getByTestId('status-strip')).not.toContainText(/Disarmed|closed|all off/i);
+    await expect(page.getByTestId('connection-banner')).not.toContainText('from never');
+    const first = page.getByTestId('favourites').getByTestId('device-card').first();
+    await expect(first.getByTestId('card-value')).toHaveText('–');
+    // ... and once they arrive the real values show
+    await expect(page.getByTestId('status-strip')).not.toHaveAttribute('data-ready', 'false', { timeout: 15_000 });
+    await expect(first.getByTestId('card-value')).not.toHaveText('–');
+  } finally { await mockGet('/__mock/initial-delay?ms=20'); }
 });

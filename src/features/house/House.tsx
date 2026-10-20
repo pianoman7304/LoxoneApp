@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useApp } from '../../app/appStore';
-import { useDerived } from '../../app/hooks';
+import { useDerived, useStatesReady } from '../../app/hooks';
 import { Icon } from '../../components/Icon';
 import { guessFloor } from '../../lib/loxone/floors';
 import { HOUSE_MODES, type HouseMode, levelSummary, needsMappingOnboarding, summaryLine } from '../../lib/house/overlay';
@@ -83,7 +83,14 @@ function GlobalChips({ onMode }: { onMode(m: HouseMode): void }) {
     }
     return { windows, outside, alarm };
   });
+  const ready = useStatesReady();
   // a 3-column grid of two-line chips: the text wraps, it is never cut
+  if (!ready) return (
+    <div className="house-chips" data-testid="house-chips" data-ready="false">
+      <button className="hchip"><Icon name="shield" /><span><span className="lbl">Alarm</span><b>–</b></span></button>
+      <button className="hchip"><Icon name="window" /><span><span className="lbl">Windows</span><b>–</b></span></button>
+    </div>
+  );
   return (
     <div className="house-chips" data-testid="house-chips">
       {st.alarm && <button className="hchip" data-tone={st.alarm.tone} onClick={() => onMode('security')}><Icon name="shield" /><span><span className="lbl">Alarm</span><b>{st.alarm.text}</b></span></button>}

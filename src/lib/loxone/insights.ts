@@ -1,6 +1,6 @@
 /** Information architecture of the Insights page (P1-1, R2-02): one card per room per quantity. Pure. */
 import { displayRoomName } from '../house/names';
-import { type SeriesDescriptor, type SeriesGroup, describeSeries } from './statistics';
+import { type SeriesDescriptor, type SeriesGroup, describeSeries, withTargets } from './statistics';
 import type { LoxControl, StructureModel } from './structure';
 
 export interface InsightItem {
@@ -96,3 +96,23 @@ export const COMPARE_MAX = 4;
 export function isEmptySeries(s: { v: (number | null)[] }): boolean {
   return !s.v.some((v) => v !== null && Number.isFinite(v));
 }
+
+/**
+ * Charts of one device page. A thermostat has no Miniserver statistics of its own, so (P0-4d) it shows the statistics-backed
+ * sensors of its ROOM (temperature, humidity, CO2) with the controller's target as the dashed step; everything else shows its own series.
+ */
+export function deviceCharts(model: StructureModel, control: LoxControl): { desc: SeriesDescriptor; target?: SeriesDescriptor }[] {
+  if (control.type === 'IRoomControllerV2' && control.room) {
+    const out: { desc: SeriesDescriptor; target?: SeriesDescriptor }[] = [];
+    for (const g of ['temperature', 'humidity', 'co2'] as const) {
+      const it = roomItems(model, g).find((i) => i.roomUuid === control.room);
+      if (it) out.push({ desc: it.desc, target: it.target });
+    }
+    if (out.length) return out;
+  }
+  return withTargets(describeSeries(control));
+}
+
+const QUANTITY: Partial<Record<SeriesGroup, string>> = { temperature: 'Temperature', humidity: 'Humidity', co2: 'CO₂', light: 'Brightness' };
+/** One language for chart titles (P1-3d): the displayed quantity, never the Loxone state name ("Temperatur"). */
+export function quantityLabel(d: Pick<SeriesDescriptor, 'group' | 'label'>): string { return (d.group && QUANTITY[d.group]) || d.label; }

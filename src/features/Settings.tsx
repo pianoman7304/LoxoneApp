@@ -59,6 +59,13 @@ export function Settings() {
         </label>
       </div>
       <div className="panel">
+        <h3>Advanced</h3>
+        <label className="row" style={{ padding: 0, minHeight: 'var(--tap)' }}>
+          <span className="grow"><span className="title">Expert details</span><br /><span className="meta">Show control types and raw states on device pages</span></span>
+          <button role="switch" className="switch" aria-checked={!!settings.expertDetails} aria-label="Expert details" onClick={() => useApp.getState().setSettings({ expertDetails: !settings.expertDetails })} data-testid="expert-switch" />
+        </label>
+      </div>
+      <div className="panel">
         <h3>Miniserver clock</h3>
         <p className="note" style={{ marginBottom: 'var(--s-3)' }}>Statistics are stamped with the Miniserver's local time and daily totals start at its midnight. Use the time zone set in Loxone Config.</p>
         <div className="field">
