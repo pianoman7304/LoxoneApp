@@ -5,6 +5,7 @@ import { ChartCard, RangeSelector } from '../components/ChartCard';
 import { PageHead } from '../components/PageHead';
 import { ROOM_GROUPS, activityRooms, COMPARE_MAX, energyItems, isEmptySeries, roomItems, seriesExtent, sharedExtent } from '../lib/loxone/insights';
 import type { SeriesGroup } from '../lib/loxone/statistics';
+import { guessFloor } from '../lib/loxone/floors';
 import { ActivityTimeline } from './insights/ActivityTimeline';
 import { CompareCard } from './insights/CompareCard';
 import { OverviewTable } from './insights/OverviewTable';
@@ -55,7 +56,9 @@ export function Insights() {
   }, []);
   const onRoomEmpty = useCallback((id: string, empty: boolean) => setEmpties((e) => (e[id] === empty ? e : { ...e, [id]: empty })), []);
 
-  const yRange = shared && roomGroup ? sharedExtent(items.filter((i) => !empties[i.desc.key]).flatMap((i) => (extents[i.desc.key] ? [extents[i.desc.key]] : []))) : null;
+  // the shared scale is the INDOOR rooms' scale: an outdoor series (3 to 14 degrees) would flatten every indoor curve, so it keeps its own
+  const outdoor = (i: (typeof items)[number]) => guessFloor(i.title) === 'AUSSEN';
+  const yRange = shared && roomGroup ? sharedExtent(items.filter((i) => !empties[i.desc.key] && !outdoor(i)).flatMap((i) => (extents[i.desc.key] ? [extents[i.desc.key]] : []))) : null;
   const hiddenItems = items.filter((i) => empties[i.desc.key]);
   const hiddenRooms = rooms.filter((r) => empties[r.id]);
   const pickedItems = picked.flatMap((id) => { const it = items.find((i) => i.id === id); return it ? [it] : []; });
@@ -97,7 +100,7 @@ export function Insights() {
           {roomGroup && <OverviewTable items={items} hiddenKeys={empties} compare={compare} selected={picked} onToggle={toggle} onOpen={openCard} range={range} />}
           <div className="chart-grid" data-testid="insight-grid">
             {items.map((it) => (
-              <ChartCard key={it.id} hidden={!!empties[it.desc.key]} id={`card-${it.id}`} desc={it.desc} target={it.target} range={range} link={`/device/${it.desc.controlUuid}`} title={it.title} yRange={yRange}
+              <ChartCard key={it.id} hidden={!!empties[it.desc.key]} id={`card-${it.id}`} desc={it.desc} target={it.target} range={range} link={`/device/${it.desc.controlUuid}`} title={it.title} yRange={outdoor(it) ? null : yRange}
                 colorIndex={0} onResult={onResult} highlight={open === it.id} />
             ))}
           </div>

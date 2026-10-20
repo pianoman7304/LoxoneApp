@@ -49,7 +49,7 @@ export function scoreControl(terms: string[], c: LoxControl, room: string, kind:
 export function searchModel(model: StructureModel, query: string, o: { overrides?: Record<string, FloorId>; levels?: ReadonlyMap<string, 'UG' | 'EG' | 'OG'>; limit?: number; /** moods of a light controller (live state), for the Scenes section */ moods?: (c: LoxControl) => { id: number; name: string }[] } = {}): SearchResult {
   const terms = fold(query.trim()).split(/\s+/).filter(Boolean);
   if (!terms.length) return { rooms: [], scenes: [], groups: [], deviceCount: 0 };
-  const floorOf = (r: LoxRoom) => { const id = resolveFloor(r, { overrides: o.overrides, levels: o.levels }).id; return FLOOR_DEFS.find((f) => f.id === id)?.short ?? ''; };
+  const floorOf = (r: LoxRoom) => { const id = resolveFloor(r, { overrides: o.overrides, levels: o.levels }).id; if (id === 'OTHER') return ''; return FLOOR_DEFS.find((f) => f.id === id)?.short ?? ''; };
   const rooms = model.rooms.map((r) => ({ room: r, label: displayRoomName(r.name), floor: floorOf(r), score: Math.max(...terms.map((t) => termScore(t, displayRoomName(r.name)))) }))
     .filter((r) => terms.every((t) => termScore(t, r.label) > 0)).sort((a, b) => b.score - a.score || a.label.localeCompare(b.label, 'de'));
 

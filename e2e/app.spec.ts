@@ -327,6 +327,28 @@ test.describe('confirm before opening (P0-3) and sheet interaction (P1-9)', () =
     await expect(page.getByTestId('visu-sheet')).toHaveCount(0);
   });
 
+  test('P1-9: the secured button shows a busy state (aria-busy, disabled) while the sheet is open and while the command is in flight', async ({ page }) => {
+    await mockGet('/__mock/stop-anims');
+    await mockSet('Garagentor', 'position', 0);
+    await loginDemo(page);
+    await openDevice(page, 'Garagentor');
+    const open = page.getByTestId('gate-open');
+    await mockGet('/__mock/latency?ms=1500');
+    try {
+      await open.click();
+      await expect(page.getByTestId('visu-sheet')).toBeVisible();
+      await expect(open).toBeDisabled(); // locked while the password sheet is open
+      await page.getByTestId('visu-input').fill('visu');
+      await page.getByTestId('visu-submit').click();
+      await expect(page.getByTestId('visu-sheet')).toHaveCount(0, { timeout: 10_000 });
+      await expect(open).toHaveAttribute('aria-busy', 'true'); // in flight
+      await expect(page.getByTestId('gate-close')).toBeDisabled();
+    } finally { await mockGet('/__mock/latency?ms=0'); }
+    await expect(page.getByTestId('gate-bar')).toContainText(/Opening|open/i, { timeout: 15_000 });
+    await mockGet('/__mock/stop-anims');
+    await mockSet('Garagentor', 'position', 0);
+  });
+
   test('the gate shows its position bar; Stop is disabled while it stands still', async ({ page }) => {
     await mockGet('/__mock/stop-anims'); // an earlier test may have left the gate moving
     await mockSet('Garagentor', 'position', 0.4);
@@ -835,7 +857,7 @@ test.describe('chart honesty (P0-4)', () => {
 });
 
 test('P0-6: before the first states arrive nothing shows a default as a fact; the banner never says "from never"', async ({ page }) => {
-  await mockGet('/__mock/initial-delay?ms=5000');
+  await mockGet('/__mock/initial-delay?ms=8000');
   try {
     await page.addInitScript(() => { try { if (!localStorage.getItem('lox.settings.v1')) localStorage.setItem('lox.settings.v1', JSON.stringify({ floorsPromptDismissed: true })); } catch { /* ignore */ } });
     await page.goto('/');
@@ -849,7 +871,7 @@ test('P0-6: before the first states arrive nothing shows a default as a fact; th
     const first = page.getByTestId('favourites').getByTestId('device-card').first();
     await expect(first.getByTestId('card-value')).toHaveText('–');
     // ... and once they arrive the real values show
-    await expect(page.getByTestId('status-strip')).not.toHaveAttribute('data-ready', 'false', { timeout: 15_000 });
+    await expect(page.getByTestId('status-strip')).not.toHaveAttribute('data-ready', 'false', { timeout: 25_000 });
     await expect(first.getByTestId('card-value')).not.toHaveText('–');
   } finally { await mockGet('/__mock/initial-delay?ms=20'); }
 });

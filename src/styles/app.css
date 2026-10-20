@@ -508,3 +508,9 @@ button.row { text-align: left; }
   .plan-chip { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); padding: 0 var(--s-3); border-radius: var(--r-pill); background: var(--surface-2); border: 1px solid var(--border); font-weight: 600; font-size: var(--fs-sm); }
   .plan-chip[data-mapped='false'] { border-style: dashed; color: var(--text-2); }
 }
+
+@media (max-width: 440px) { .status-chip > svg { display: none; } .status-chip { padding: var(--s-2); } }
+.status-chip .st-text b { overflow-wrap: normal; }
+/* shot review fixes: the legend wraps instead of cutting off "Warm" and the CO2 bands; the offline line may use two lines */
+.stage-legend { flex-wrap: wrap; overflow: visible; row-gap: 4px; }
+.card[data-offline='true'] .card-sub { white-space: normal; }

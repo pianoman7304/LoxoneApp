@@ -45,7 +45,7 @@ export function PendingNote({ cmd }: { cmd: CommandApi }) {
   if (cmd.status !== 'slow' && cmd.status !== 'locked') return <div className="pending-note" aria-live="polite" />;
   return (
     <div className="pending-note" role="status" aria-live="polite" data-testid="pending-note" data-status={cmd.status}>
-      <span className="btn-spin" aria-hidden="true" />{cmd.status === 'slow' ? 'Still sending…' : 'Waiting for the password…'}
+      <span className="btn-spin" aria-hidden="true" />{cmd.status === 'slow' ? 'Still sending…' : 'Waiting for your answer…'}
     </div>
   );
 }

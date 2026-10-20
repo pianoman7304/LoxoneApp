@@ -13,6 +13,12 @@ const VIEWPORTS = [
   { name: 'desktop', viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false },
 ] as const;
 
+/** a shot of a loading screen shows defaults (R3-20): wait for "Live" and for the first states */
+async function live(page: Page) {
+  await expect(page.getByTestId('connection-banner')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByTestId('status-strip')).not.toHaveAttribute('data-ready', 'false', { timeout: 30_000 });
+}
+
 async function settle(page: Page) {
   await page.waitForLoadState('networkidle').catch(() => undefined);
   await page.evaluate(() => document.fonts.ready);
@@ -49,6 +55,7 @@ for (const vp of VIEWPORTS) {
     await shot('01', 'login');
 
     await loginDemo(page);
+    await live(page);
     await shot('02', 'home');
     await shot('03', 'home-full', { full: true });
     await card(page, 'Licht Wohnen').locator('.card-main').click();
@@ -66,6 +73,9 @@ for (const vp of VIEWPORTS) {
     await page.getByTestId('search-input').fill('licht');
     await expect(page.getByTestId('search-result').first()).toBeVisible();
     await shot('07', 'search');
+    await page.getByTestId('search-input').fill('wohnen');
+    await expect(page.getByTestId('search-group').first()).toBeVisible();
+    await shot('07b', 'search-grouped', { full: true });
 
     for (const [n, name, title] of [['08', 'device-light', 'Licht Wohnen'], ['10', 'device-blind', 'Beschattung Süd'], ['11', 'device-climate', 'Raumregler Wohnen'], ['12', 'device-gate', 'Garagentor']] as const) {
       await page.goto('/search');
@@ -75,6 +85,20 @@ for (const vp of VIEWPORTS) {
       if (name === 'device-light') await expect(page.getByTestId('history')).toBeVisible();
       await shot(n, name, { full: true });
     }
+
+    // P0-3: opening a door is confirmed first; the alarm offers its arm modes
+    await page.goto('/search');
+    await page.getByTestId('search-input').fill('Garagentor Taster');
+    await page.getByTestId('search-result').first().click();
+    await page.getByTestId('push').click();
+    await expect(page.getByTestId('confirm-yes')).toBeVisible();
+    await shot('12b', 'confirm-open');
+    await page.getByTestId('confirm-no').click();
+    await page.goto('/search');
+    await page.getByTestId('search-input').fill('Alarmanlage');
+    await page.getByTestId('search-result').first().click();
+    await expect(page.getByTestId('alarm-panel')).toBeVisible();
+    await shot('12c', 'device-alarm', { full: true });
 
     await page.goto('/search');
     await page.getByTestId('search-input').fill('Temperatur Wohnen');
@@ -154,6 +178,7 @@ for (const vp of VIEWPORTS) {
     const dark = await browser.newContext({ viewport: vp.viewport, deviceScaleFactor: vp.deviceScaleFactor, isMobile: vp.isMobile, hasTouch: vp.hasTouch, colorScheme: 'dark', reducedMotion: 'reduce' });
     const dpage = await dark.newPage();
     await loginDemo(dpage);
+    await live(dpage);
     await settle(dpage);
     await dpage.screenshot({ path: path.join(OUT, `${vp.name}-20-home-dark.png`), fullPage: false });
     await dpage.goto('/house?e2e=1&hq=1&renderer=3d&level=EG');

@@ -144,7 +144,10 @@ export function ChartCard({ desc, range, title, subtitle, link, height = 160, co
     if (target && tgt.result && tgt.result.series.t.length > 0) out.push({ series: tgt.result.series, label: target.label, color: 'chart-2', dashed: true, hold: true, gapSec: gapThresholdSec(target) });
     return out;
   }, [result, tgt.result, target, desc, name, colorIndex, colorVar]);
-  const summary = useMemo(() => (result ? chartSummary(result.series, name === desc.label || desc.label === '' ? name : `${name} ${desc.label}`, range, desc.format).text : ''), [result, name, desc, range]);
+  // spoken/printed once and in one language: "Bad Temperature", never "Bad Temperatur" or "Temperature Temperatur"
+  const qName = quantityLabel(desc);
+  const summaryName = name === qName || desc.label === '' || name === desc.label ? name : `${name} ${qName}`;
+  const summary = useMemo(() => (result ? chartSummary(result.series, summaryName, range, desc.format).text : ''), [result, summaryName, range, desc.format]);
   const collecting = !!result && isCollecting(result.source, result.series, { from: result.from, to: result.to });
   const noPoints = !!result && result.series.t.length === 0;
   const sumId = `cs-${desc.key.replace(/[^a-z0-9]/gi, '')}`;

@@ -15,7 +15,7 @@ export function GatePanel({ control, cmd }: { control: LoxControl; cmd: CommandA
   const pos = n('position') ?? 0;
   const act = n('active') ?? 0;
   const noOpen = (n('preventOpen') ?? 0) > 0, noClose = (n('preventClose') ?? 0) > 0;
-  const label = act > 0 ? `Opening… ${Math.round(pos * 100)}%` : act < 0 ? `Closing… ${Math.round(pos * 100)}%` : pos <= 0.01 ? 'Closed' : pos >= 0.99 ? 'Open' : `${Math.round(pos * 100)}% open`;
+  const label = act > 0 ? `Opening… ${Math.round(pos * 100)}%` : act < 0 ? `Closing… ${Math.round(pos * 100)}%` : `${Math.round(pos * 100)}% open`;
   return (
     <div className="panel">
       <h3>Gate</h3>
