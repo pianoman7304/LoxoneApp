@@ -231,7 +231,7 @@ export function LevelPlan({ level, rooms, overlays, label, highlightId, focusId,
     if (overview) { onPickLevel?.(level); return; }
     if (!id) return;
     const prev = tapRef.current;
-    if (small(id)) {
+    if (small(id) || !fits.get(id)) {
       // a small room: show its name first; a second tap within 320 ms zooms in on it instead of opening it
       showCallout(id, e.clientX, e.clientY);
       if (prev && prev.id === id && Date.now() - prev.at < DOUBLE_TAP_MS) {
@@ -245,7 +245,6 @@ export function LevelPlan({ level, rooms, overlays, label, highlightId, focusId,
       tapRef.current = { id, at: Date.now(), timer };
       return;
     }
-    if (!fits.get(id)) showCallout(id, e.clientX, e.clientY); // no room for its name on the plan: say it
     onOpen(id);
   };
 
@@ -286,7 +285,7 @@ export function LevelPlan({ level, rooms, overlays, label, highlightId, focusId,
           {ordered.map((r) => {
             const o = overlays[r.id];
             const f = fits.get(r.id);
-            if (!f && (overview || !o?.badge)) return null;
+            if (!f && overview) return null; // a room without a fitted name still gets its marker dot (and a badge when it has one)
             const lh = FONT_PX * 1.2;
             const lines = f?.lines ?? [];
             const blockH = lines.length * lh;
@@ -305,12 +304,21 @@ export function LevelPlan({ level, rooms, overlays, label, highlightId, focusId,
                     </text>
                   </g>
                 )}
+                {!f && !overview && <circle className="plan-dropped" data-dropped={r.id} r={3.5} cx={0} cy={0} />}
                 {badgeOk && <g transform={`translate(0 ${f && !f.rotated ? blockH / 2 - 2 : -11})`}><PlanBadge badge={o!.badge!} /></g>}
               </g>
             );
           })}
         </g>
       </svg>
+      {!overview && (
+        <ul className="plan-chips" aria-label={`Rooms of ${level}`} data-testid="plan-chips">
+          {ordered.filter((r) => !!overlays[r.id]).sort((a, b) => label(a.id).localeCompare(label(b.id), 'de')).map((r) => {
+            const o = overlays[r.id];
+            return <li key={r.id}><button className="plan-chip" data-room-chip={r.id} data-mapped={o.mapped ? 'true' : 'false'} onClick={() => onOpen(r.id)} aria-label={o.aria}><span className="nm" lang="de">{label(r.id)}</span>{o.badge && <span className="chip" data-tone={o.badge.tone === 'neutral' ? undefined : o.badge.tone === 'moving' ? undefined : o.badge.tone}>{o.badge.text}</span>}</button></li>;
+          })}
+        </ul>
+      )}
       {callout && <div className="plan-callout" role="status" style={{ left: callout.x, top: callout.y }} data-testid="plan-callout">{callout.text}</div>}
     </div>
   );

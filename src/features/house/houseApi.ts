@@ -13,6 +13,8 @@ export interface HouseApi {
   groups?(): Record<string, boolean>;
   /** 3D: screen extent (px, relative to the canvas) of the selected level's room polygons, and the canvas size */
   extent?(): { x0: number; x1: number; y0: number; y1: number; w: number; h: number } | null;
+  /** 3D: the section cut (P1-7b): where the plane is, and how many wall meshes are clipped by it */
+  cut?(): { active: boolean; cutY: number; floorY: number; clipped: number; wallsTotal: number } | null;
   /** 3D: how many Site meshes the current style hides */
   style?(): { hiddenSite: number } | null;
 }

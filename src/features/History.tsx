@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { connection } from '../app/connection';
 import { useApp } from '../app/appStore';
+import { fmtWeekdayTime } from '../lib/format/locale';
 
 interface Entry { ts: number; what: string; trigger?: string; impacts?: string[]; triggerType?: string }
 
@@ -23,7 +24,7 @@ export function HistoryTimeline({ uuid }: { uuid: string }) {
           {[...items].sort((a, b) => b.ts - a.ts).slice(0, 12).map((e, i) => (
             <li key={i}>
               <div className="what">{e.what}</div>
-              <div className="why">{[e.trigger, new Date(e.ts * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' · ')}</div>
+              <div className="why">{[e.trigger, fmtWeekdayTime(e.ts)].filter(Boolean).join(' · ')}</div>
               {e.impacts && e.impacts.length > 0 && <div className="why">{e.impacts.join(', ')}</div>}
             </li>
           ))}

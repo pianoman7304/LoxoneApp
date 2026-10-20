@@ -9,15 +9,16 @@ import { DeviceCard } from '../components/DeviceCard';
 import { Icon, type UiIcon } from '../components/Icon';
 import { PageHead } from '../components/PageHead';
 import { isContactSensor, openingsOf, windowsOpen } from '../lib/loxone/openings';
-import { isLightControl } from '../lib/loxone/commands';
-import { describeControl, isLightOn, moodsOf, activeMoodIds } from '../lib/loxone/controls';
+import { MOOD_ALL_OFF, MOOD_ALL_ON, isLightControl } from '../lib/loxone/commands';
+import { describeControl, isLightOn, moodsOf, activeMoodIds, parseJsonArray } from '../lib/loxone/controls';
 import { formatValue } from '../lib/loxone/format';
 import { guessFloor } from '../lib/loxone/floors';
+import { displayRoomName } from '../lib/house/names';
 import { houseAlerts } from '../lib/loxone/summary';
 import type { LoxControl, StructureModel } from '../lib/loxone/structure';
 
 function Chip({ icon, label, value, tone, to }: { icon: UiIcon; label: string; value: string; tone?: string; to?: string }) {
-  const inner = <><Icon name={icon} /><span><span className="lbl">{label} </span>{value}</span></>;
+  const inner = <><Icon name={icon} /><span className="st-text"><span className="lbl">{label}</span><b>{value}</b></span></>;
   return to ? <Link to={to} className="status-chip" data-tone={tone}>{inner}</Link> : <div className="status-chip" data-tone={tone}>{inner}</div>;
 }
 
@@ -68,7 +69,13 @@ function Alerts({ model }: { model: StructureModel }) {
 }
 
 function MoodRow({ model, lights }: { model: StructureModel; lights: LoxControl[] }) {
-  const items = useDerived(lights, (r) => lights.flatMap((c) => moodsOf(c, r).slice(0, 3).map((m) => ({ c, m, active: activeMoodIds(c, r).includes(m.id) }))));
+  const items = useDerived(lights, (r) => lights.flatMap((c) => {
+    // the controller's own favourite moods, in its order (never the "all off / all on" system moods); the first three when it has none
+    const all = moodsOf(c, r).filter((m) => m.id !== MOOD_ALL_OFF && m.id !== MOOD_ALL_ON);
+    const fav = parseJsonArray<number>(r.text(c, 'favoriteMoods')).map(Number);
+    const chosen = fav.length ? fav.map((id) => all.find((m) => m.id === id)).filter((m): m is NonNullable<typeof m> => !!m) : all.slice(0, 3);
+    return chosen.slice(0, 4).map((m) => ({ c, m, active: activeMoodIds(c, r).includes(m.id) }));
+  }));
   if (!items.length) return null;
   return (
     <section className="section">
@@ -76,7 +83,7 @@ function MoodRow({ model, lights }: { model: StructureModel; lights: LoxControl[
       <div className="chips-scroll" data-testid="moods">
         {items.map(({ c, m, active }) => (
           <button key={`${c.uuidAction}-${m.id}`} className="pill-btn" aria-pressed={active} onClick={() => void connection.send(c, `changeTo/${m.id}`)}>
-            {model.roomName(c)} · {m.name}
+            {model.roomLabel(c)} · {m.name}
           </button>
         ))}
       </div>
@@ -87,7 +94,7 @@ function MoodRow({ model, lights }: { model: StructureModel; lights: LoxControl[
 function RoomTile({ uuid, name }: { uuid: string; name: string }) {
   const s = useRoomSummary(uuid);
   return (
-    <Link to={`/rooms/${uuid}`} className="card" style={{ textDecoration: 'none', color: 'inherit', minHeight: 96 }} data-testid="room-tile">
+    <Link to={`/rooms/${uuid}`} className="card room-tile" style={{ textDecoration: 'none', color: 'inherit' }} data-testid="room-tile">
       <div className="card-main">
         <span className="card-top"><span className="card-icon"><Icon name="rooms" /></span>{s.lightsOn > 0 && <span className="chip" data-tone="on"><Icon name="bulb" />{s.lightsOn}</span>}</span>
         <span>
@@ -108,6 +115,7 @@ export function Home() {
   const favControls = favs.map((u) => model.controls.get(u)).filter(Boolean) as LoxControl[];
   const lightsForMoods = useMemo(() => favControls.filter((c) => c.type === 'LightControllerV2').slice(0, 2), [favControls]);
   const lightCount = model.topLevelControls.filter((c) => isLightControl(c, model.category(c))).length;
+  const centrals = useMemo(() => model.topLevelControls.filter((c) => c.type.startsWith('Central')), [model]);
   const info = model.raw.msInfo;
   const readOnly = !!useApp.getState().bridge?.readOnly || settings.readOnly;
 
@@ -119,21 +127,27 @@ export function Home() {
 
   return (
     <>
-      <PageHead title={info?.projectName ?? info?.msName ?? 'Home'} sub={info?.location} />
+      <PageHead title={info?.projectName ?? info?.msName ?? 'Home'} sub={info?.location} wrap />
       <Alerts model={model} />
       <StatusStrip model={model} />
       <section className="section">
         <header><h2>Favourites</h2></header>
         {favControls.length ? (
-          <div className="grid" data-testid="favourites">
-            {favControls.map((c) => <DeviceCard key={c.uuidAction} control={c} roomName={model.roomName(c)} showRoom />)}
+          <div className="grid compact" data-testid="favourites">
+            {favControls.map((c) => <DeviceCard key={c.uuidAction} control={c} roomName={model.roomLabel(c)} showRoom />)}
           </div>
         ) : <div className="empty"><h3>No favourites yet</h3><p>Open a device and choose “Pin to Home”.</p></div>}
       </section>
       <MoodRow model={model} lights={lightsForMoods} />
+      {centrals.length > 0 && (
+        <section className="section" data-testid="central">
+          <header><h2>Central</h2></header>
+          <div className="grid compact">{centrals.map((c) => <DeviceCard key={c.uuidAction} control={c} />)}</div>
+        </section>
+      )}
       <section className="section">
         <header><h2>Rooms</h2><Link to="/rooms" className="more">All rooms</Link></header>
-        <div className="grid">{pinned.map((u) => model.roomMap.get(u)).filter(Boolean).map((r) => <RoomTile key={r!.uuid} uuid={r!.uuid} name={r!.name} />)}</div>
+        <div className="grid compact">{pinned.map((u) => model.roomMap.get(u)).filter(Boolean).map((r) => <RoomTile key={r!.uuid} uuid={r!.uuid} name={displayRoomName(r!.name)} />)}</div>
       </section>
       <section className="section">
         <header><h2>Quick actions</h2></header>

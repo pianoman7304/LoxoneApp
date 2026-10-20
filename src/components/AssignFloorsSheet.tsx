@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useApp } from '../app/appStore';
 import { setFloor } from '../app/house';
 import type { LoxRoom } from '../lib/loxone/structure';
+import { displayRoomName } from '../lib/house/names';
 import { FloorPicker } from './FloorPicker';
 
 /** First-run sheet: the Miniserver has no floors, so rooms we could not place are assigned here (no silent "Other"). */
@@ -16,8 +17,8 @@ export function AssignFloorsSheet({ rooms, onClose }: { rooms: LoxRoom[]; onClos
         <div className="stack sheet-scroll">
           {rooms.map((r) => (
             <div key={r.uuid} className="assign-row">
-              <span className="title">{r.name}</span>
-              <FloorPicker value={overrides[r.uuid] ?? null} label={`Floor for ${r.name}`} onChange={(f) => setFloor(r.uuid, f)} />
+              <span className="title">{displayRoomName(r.name)}</span>
+              <FloorPicker value={overrides[r.uuid] ?? null} label={`Floor for ${displayRoomName(r.name)}`} onChange={(f) => setFloor(r.uuid, f)} />
             </div>
           ))}
         </div>

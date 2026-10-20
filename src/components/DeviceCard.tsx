@@ -6,6 +6,8 @@ import { usePending } from '../app/pending';
 import type { LoxControl } from '../lib/loxone/structure';
 import { displayRoomName } from '../lib/house/names';
 import { Icon } from './Icon';
+import { ago } from './ConnectionBanner';
+import { useApp } from '../app/appStore';
 
 interface Props { control: LoxControl; roomName?: string; showRoom?: boolean }
 
@@ -20,7 +22,13 @@ export const DeviceCard = memo(function DeviceCard({ control, roomName, showRoom
   const live = useControlSummary(control);
   const ready = useStatesReady();
   // before the first states arrive a default ("Off", "Closed") would be a made-up fact
-  const s = ready ? live : { ...live, primary: '–', secondary: undefined, tone: 'neutral' as const, active: false, tap: null };
+  const phase = useApp((st) => st.conn.phase);
+  const stale = useApp((st) => st.stale);
+  const snapshotAt = useApp((st) => st.snapshotAt);
+  const lastUpdate = useApp((st) => st.conn.lastUpdate);
+  // offline (P1-2d): dimmed, "last known", and a tap explains instead of sending
+  const offline = ready && (stale || !(phase === 'connected' || phase === 'degraded'));
+  const s = !ready ? { ...live, primary: '–', secondary: undefined, tone: 'neutral' as const, active: false, tap: null } : live;
   const busy = usePending(control.uuidAction);
   const nav = useNavigate();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -38,12 +46,13 @@ export const DeviceCard = memo(function DeviceCard({ control, roomName, showRoom
     if (long.current) { long.current = false; return; }
     if (!s.tap) { open(); return; }
     if (e.shiftKey) { open(); return; }
+    if (offline) { useApp.getState().toast('Offline: showing the last known state. Commands are paused until the connection is back.', 'info'); return; }
     void connection.send(control, s.tap.command, { guard: true });
   };
   const small = s.primary.length > 11;
 
   return (
-    <div className="card" data-tone={s.tone} data-pending={busy ? 'true' : undefined} data-nav={toggles ? undefined : 'true'} data-testid="device-card" data-type={control.type} data-name={control.name}>
+    <div className="card" data-tone={offline ? 'neutral' : s.tone} data-offline={offline ? 'true' : undefined} data-pending={busy ? 'true' : undefined} data-nav={toggles ? undefined : 'true'} data-testid="device-card" data-type={control.type} data-name={control.name}>
       <button
         className="card-main"
         onPointerDown={down} onPointerUp={cancel} onPointerLeave={cancel} onPointerCancel={cancel}
@@ -56,7 +65,8 @@ export const DeviceCard = memo(function DeviceCard({ control, roomName, showRoom
         <span className="card-top"><span className="card-icon"><Icon name={s.icon} />{busy && <span className="ring" aria-hidden="true" />}</span></span>
         <span>
           <span className={`card-value${small ? ' small' : ''}`} data-testid="card-value">{s.primary}</span>
-          {s.secondary && <span className="card-sub" style={{ display: 'block' }}>{s.secondary}</span>}
+          {offline ? <span className="card-sub" style={{ display: 'block' }} data-testid="last-known">last known · {ago(stale ? snapshotAt ?? lastUpdate : lastUpdate ?? snapshotAt ?? undefined, Date.now())}</span>
+            : s.secondary && <span className="card-sub" style={{ display: 'block' }}>{s.secondary}</span>}
           <span className="card-name" style={{ display: 'block', marginTop: 4 }}>{control.name}</span>
           {showRoom && roomName && <span className="card-room" style={{ display: 'block' }}>{displayRoomName(roomName)}</span>}
         </span>

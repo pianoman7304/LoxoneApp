@@ -280,6 +280,8 @@ a { color: var(--accent); text-decoration: none; }
 .house-head .level-seg button { flex: 1; min-width: 0; }
 @media (min-width: 600px) { .house-head .level-seg { order: 0; flex: 0 0 auto; display: inline-flex; } .house-head h1 { margin-right: var(--s-2); } .house-head .mode-seg { margin-right: auto; } }
 .house-head .menu-wrap { margin-left: 0; }
+.house-head .view-seg button { min-width: 38px; }
+.house-head h1 { margin-right: 0; flex: 1 1 auto; }
 .mode-btn { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); padding: 0 var(--s-3) 0 var(--s-4); border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-1); font-weight: 650; font-size: var(--fs-sm); }
 .mode-btn svg { transform: rotate(90deg); color: var(--text-3); }
 .menu-wrap { position: relative; margin-left: auto; }
@@ -444,3 +446,65 @@ a { color: var(--accent); text-decoration: none; }
 
 .legend .swatch[data-outline='true'] { background: transparent; border: 2.5px solid; }
 .legend-sub { opacity: 0.8; margin-left: var(--s-2); }
+
+/* ---------- Home v2 (P1-2): wrapping status tiles, compact cards, offline dimming ---------- */
+.page-head[data-wrap='true'] h1 { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.1; font-size: var(--fs-2xl); }
+.status-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: var(--s-2); overflow: visible; margin: 0; padding: 2px 0; }
+.status-chip { border-radius: var(--r-md); padding: var(--s-2) var(--s-3); min-height: 52px; gap: var(--s-2); }
+.status-chip .st-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.status-chip .st-text b { font-weight: 700; overflow-wrap: anywhere; }
+.status-chip .lbl { font-size: var(--fs-xs); }
+.grid.compact { gap: var(--s-2); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 640px) { .grid.compact { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 900px) { .grid.compact { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.grid.compact .card { min-height: 68px; border-radius: var(--r-md); }
+.grid.compact .card-main { flex-direction: row; align-items: flex-start; justify-content: flex-start; gap: var(--s-2); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-2); }
+.grid.compact .card-top { flex: none; }
+.grid.compact .card-icon { width: 32px; height: 32px; border-radius: 10px; }
+.grid.compact .card-icon svg { width: 20px; height: 20px; }
+.grid.compact .card-main > span:last-child { flex: 1; min-width: 0; }
+.grid.compact .card-value { font-size: var(--fs-lg); height: 22px; line-height: 22px; display: block; }
+.grid.compact .card-value.small { font-size: var(--fs-sm); line-height: 1.15; height: 22px; -webkit-line-clamp: 1; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grid.compact .card-name { -webkit-line-clamp: 1; font-size: var(--fs-xs); margin-top: 2px !important; }
+.grid.compact .card-sub { font-size: 11px; }
+.grid.compact .card-room { font-size: 11px; }
+.grid.compact .chevron { width: 28px; height: 28px; top: 0; right: 0; }
+.grid.compact .card[data-nav='true'] .card-main { padding-right: 24px; }
+.card[data-offline='true'] { opacity: 0.6; }
+.card[data-offline='true'] .card-main { cursor: not-allowed; }
+.room-tile { min-height: 68px; }
+
+/* ---------- Insights v2.1 (P1-3) ---------- */
+.ov-row { cursor: pointer; }
+@media (hover: hover) { .ov-row:hover { background: var(--surface-2); } }
+.insight-table .ov-go { width: 28px; padding-left: 0; color: var(--text-3); }
+.insight-table .ov-go svg { vertical-align: middle; }
+@media (max-width: 480px) { .insight-table .ov-range { display: none; } .insight-table th, .insight-table td { padding-left: var(--s-2); padding-right: var(--s-2); } }
+.legend-chips { display: flex; gap: var(--s-3); font-size: var(--fs-xs); color: var(--text-2); padding: 0 var(--s-1) var(--s-1); }
+.legend-chips > span { display: inline-flex; align-items: center; gap: 6px; }
+.lg-line { width: 16px; height: 2px; display: inline-block; border-radius: 1px; }
+.lg-dash { width: 16px; height: 0; border-top: 2px dashed var(--chart-2); display: inline-block; }
+
+/* ---------- Energy (P1-4) ---------- */
+.energy-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s-2); margin-bottom: var(--s-3); }
+.energy-tile { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--energy-grid); border-radius: var(--r-md); padding: var(--s-2) var(--s-3); display: flex; flex-direction: column; box-shadow: var(--shadow-1); }
+.energy-tile[data-tone='pv'] { border-left-color: var(--energy-pv); } .energy-tile[data-tone='cons'] { border-left-color: var(--energy-cons); }
+.energy-tile .lbl { font-size: var(--fs-xs); color: var(--text-3); font-weight: 600; }
+.energy-tile b { font-size: var(--fs-xl); line-height: 1.15; }
+.energy-tile .sub { font-size: var(--fs-xs); color: var(--text-2); }
+.energy-h { font-size: var(--fs-lg); margin: var(--s-5) 0 var(--s-3); }
+.energy-chart-note { font-size: var(--fs-xs); }
+.search-icon { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 12px; background: var(--surface-2); flex: none; }
+.search-icon[data-tone='on'] { background: var(--on-solid); color: #3b2600; }
+button.row { text-align: left; }
+
+/* ---------- 2D leftovers (P1-8): dropped-label marker, and on a phone the empty stage height carries a room list ---------- */
+.plan-dropped { fill: var(--plan-label); stroke: var(--plan-halo); stroke-width: 1.5; }
+.plan-chips { display: none; }
+@media (max-width: 599px) {
+  .plan-stack:not([data-overview='true']) .plan-wrap { flex: 1 1 auto; overflow: hidden; }
+  .plan-stack:not([data-overview='true']) .plan { flex: none; height: auto; max-height: 62%; align-self: center; }
+  .plan-chips { display: flex; flex-wrap: wrap; gap: var(--s-2); list-style: none; margin: var(--s-3) 0 0; padding: 0 0 56px; overflow-y: auto; min-height: 0; flex: 1 1 0; align-content: flex-start; }
+  .plan-chip { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); padding: 0 var(--s-3); border-radius: var(--r-pill); background: var(--surface-2); border: 1px solid var(--border); font-weight: 600; font-size: var(--fs-sm); }
+  .plan-chip[data-mapped='false'] { border-style: dashed; color: var(--text-2); }
+}

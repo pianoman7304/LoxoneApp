@@ -3,6 +3,7 @@ import { useSeries } from '../../components/ChartCard';
 import type { RangeKey } from '../../app/stats/repository';
 import type { Series } from '../../lib/loxone/rollup';
 import { type ActivityLane, type ActivityRoom, isEmptySeries } from '../../lib/loxone/insights';
+import { fmtDayMonth, fmtTime, fmtWeekday } from '../../lib/format/locale';
 
 export interface Segment { x0: number; x1: number; a: number }
 
@@ -27,7 +28,7 @@ function tickLabels(range: RangeKey, from: number, to: number): { x: number; tex
   return Array.from({ length: n + 1 }, (_, k) => {
     const t = from + ((to - from) * k) / n;
     const d = new Date(t * 1000);
-    const text = range === '1H' || range === '24H' ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : range === '7D' ? d.toLocaleDateString([], { weekday: 'short' }) : d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+    const text = range === '1H' || range === '24H' ? fmtTime(d.getTime() / 1000) : range === '7D' ? fmtWeekday(d.getTime() / 1000) : fmtDayMonth(d.getTime() / 1000);
     return { x: k / n, text };
   });
 }

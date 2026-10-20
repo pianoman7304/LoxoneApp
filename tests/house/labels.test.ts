@@ -35,8 +35,12 @@ describe('polygon geometry', () => {
     expect(polygonArea(L)).toBe(20);
     expect(pointInPolygon([1, 5], L)).toBe(true);
     expect(pointInPolygon([4, 4], L)).toBe(false);
-    expect(horizontalChord(L, 1, 1)).toBeCloseTo(6);
+    // symmetric about x: twice the distance to the nearer end of the chord
+    expect(horizontalChord(L, 1, 1)).toBeCloseTo(2);
+    expect(horizontalChord(L, 3, 1)).toBeCloseTo(6);
+    expect(horizontalChord(L, 5.5, 1)).toBeCloseTo(1);
     expect(horizontalChord(L, 1, 4)).toBeCloseTo(2);
+    expect(horizontalChord(L, 4, 4)).toBe(0);
   });
   it('the pole of inaccessibility of an L sits inside the room, not at the centroid on the wall', () => {
     const p = poleOfInaccessibility(L, 0.01);
@@ -98,5 +102,29 @@ describe('label fit chain (P1-3)', () => {
       }
       expect(named, lv).toBeGreaterThanOrEqual(Math.ceil(rs.length * 0.6));
     }
+  });
+});
+
+import { StructureModel } from '../../src/lib/loxone/structure';
+describe('roomLabel (P1-10): one trimmed name for every surface', () => {
+  const m = new StructureModel({ lastModified: 'x', rooms: { w: { uuid: 'w', name: 'EG Wohnen ' }, b: { uuid: 'b', name: ' Büro/Geräte' } }, cats: {}, controls: { c1: { uuidAction: 'c1', name: 'Licht', type: 'Switch', room: 'w' }, c2: { uuidAction: 'c2', name: 'Zentral', type: 'Switch' } } });
+  it('trims and drops the level prefix; no room gives undefined', () => {
+    expect(m.roomLabel(m.controls.get('c1')!)).toBe('Wohnen');
+    expect(m.roomName(m.controls.get('c1')!)).toBe('EG Wohnen ');
+    expect(m.roomLabel(m.controls.get('c2')!)).toBeUndefined();
+  });
+});
+
+import { chipName } from '../../src/lib/house/names';
+describe('chipName (P1-7d)', () => {
+  it('keeps a name: the plan short form, the first word of a long name, or the name', () => {
+    expect(chipName('Essen')).toBe('Essen');
+    expect(chipName('Garderobe')).toBe('Gard.');
+    expect(chipName('Hobbyraum 1')).toBe('Hobby 1');
+    expect(chipName('Lüftung / Technik')).toBe('Lüftung');
+    expect(chipName('Büro/Geräte')).toBe('Büro');
+    expect(chipName('Wohnen')).toBe('Wohnen');
+    expect(chipName('Hallenbad')).toBe('Bad');
+    for (const n of ['Essen', 'Küche', 'Zimmer 1', 'Treppenhaus', 'Glas-Schieberanlage']) expect(chipName(n).length).toBeGreaterThan(2);
   });
 });

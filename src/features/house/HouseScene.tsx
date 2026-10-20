@@ -12,6 +12,7 @@ import type { Badge, HouseMode, RoomOverlay } from '../../lib/house/overlay';
 import { GLB_URL, LEVELS, type Level, type ModelRoom, SITE_GLB_URL } from '../../lib/house/rooms';
 import { useThemeVersion } from '../../lib/themeVersion';
 import { measureText } from '../../lib/text';
+import { chipName } from '../../lib/house/names';
 import { type Box, FOV_DEG, LEVEL_DIM, clampTarget, easeInOut, levelVisibility } from './cameraPresets';
 import { type HouseApi, publishHouseApi } from './houseApi';
 import { TINT_VAR, usePrefersReducedMotion } from './useHouse';
@@ -21,6 +22,10 @@ import { TINT_VAR, usePrefersReducedMotion } from './useHouse';
 type GroupName = 'Roof' | 'Level_OG' | 'Level_EG' | 'Level_UG' | 'Site';
 const GROUPS: GroupName[] = ['Roof', 'Level_OG', 'Level_EG', 'Level_UG', 'Site'];
 export type SceneStyle = 'model' | 'realistic';
+
+/** height of the section cut above the floor of the selected level (m) and the meshes it applies to */
+export const SECTION_CUT_M = 1.0;
+const CUT_MESH = /^(Walls|Interior|Openings|Parapet|Coping|GlassBox|Balcony)/;
 
 /** Site children that are hidden in the Model style: vegetation, pond, cascade, furniture (terrain, paving and walls stay as a light ground). */
 const HIDE_IN_MODEL = /^(Planting_|Site_Adirondack|Site_Bin|Site_Canopy|Site_Cascade|Site_Pond|Site_Pots|Site_Beds|Site_Gratings|Site_StreetLamp|SiteFix_Agaves|Site_Fence_East)/;
@@ -182,7 +187,9 @@ export interface ChipSpec {
   name: string;
   badge: Badge | null;
   unmapped: boolean;
-  variants: { key: 'full' | 'badge' | 'name'; w: number; h: number }[];
+  /** the compact chip's name (P1-7d) */
+  short: string;
+  variants: { key: 'full' | 'short' | 'name'; w: number; h: number }[];
   urgent: boolean;
 }
 const CHIP_H = 30;
@@ -192,12 +199,14 @@ const VAL_FONT = "700 13px -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'In
 function chipSpec(id: string, name: string, o: RoomOverlay | undefined): ChipSpec {
   const badge = o?.badge ?? null;
   const nameW = measureText(name, NAME_FONT);
+  const short = chipName(name);
+  const shortW = measureText(short, NAME_FONT);
   const valW = badge ? measureText(badge.text, VAL_FONT) : 0;
   const pad = 20;
   const variants: ChipSpec['variants'] = badge
-    ? [{ key: 'full', w: Math.ceil(pad + nameW + 8 + 18 + valW), h: CHIP_H }, { key: 'badge', w: Math.max(52, Math.ceil(pad + 18 + valW)), h: CHIP_H }]
+    ? [{ key: 'full', w: Math.ceil(pad + nameW + 8 + 18 + valW), h: CHIP_H }, { key: 'short', w: Math.ceil(pad + shortW + 8 + 18 + valW), h: CHIP_H }]
     : [{ key: 'name', w: Math.ceil(pad + nameW), h: CHIP_H }];
-  return { id, name, badge, unmapped: o ? !o.mapped : false, variants, urgent: !!badge && (badge.tone === 'alert' || badge.tone === 'warn') };
+  return { id, name, short, badge, unmapped: o ? !o.mapped : false, variants, urgent: !!badge && (badge.tone === 'alert' || badge.tone === 'warn') };
 }
 
 // ------------------------------------------------------------------ props
@@ -234,6 +243,32 @@ export interface HouseSceneProps {
 }
 
 type Pose = { p: THREE.Vector3; t: THREE.Vector3 };
+
+// ------------------------------------------------------------------ contact shadow (P1-7c)
+
+let shadowTex: THREE.CanvasTexture | null = null;
+function shadowTexture(): THREE.CanvasTexture {
+  if (shadowTex) return shadowTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(64, 64, 8, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(0,0,0,0.55)'); grad.addColorStop(0.55, 'rgba(0,0,0,0.28)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+  shadowTex = new THREE.CanvasTexture(c);
+  return shadowTex;
+}
+
+/** A soft dark pad under the house so the model does not float on the ground: a baked gradient, no extra render pass. */
+function ContactShadow({ box, floorY, dark }: { box: Box; floorY: number; dark: boolean }) {
+  const w = (box.max[0] - box.min[0]) * 1.5, d = (box.max[2] - box.min[2]) * 1.5;
+  return (
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[(box.min[0] + box.max[0]) / 2, floorY + 0.06, (box.min[2] + box.max[2]) / 2]} renderOrder={-1} raycast={noRaycast} data-testid="contact-shadow">
+      <planeGeometry args={[w, d]} />
+      <meshBasicMaterial map={shadowTexture()} transparent opacity={dark ? 0.7 : 0.5} depthWrite={false} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
+    </mesh>
+  );
+}
 
 // ------------------------------------------------------------------ inner scene
 
@@ -283,6 +318,27 @@ function SceneContent(p: HouseSceneProps & {
   // ----- style (neutral Model / Realistic) and theme
   useEffect(() => { refreshModelColors(house); applyStyle(house, style); for (const g of GROUPS) delete fade.current[g]; invalidate(); }, [house, style, themeKey]);
   useEffect(() => { setPickMode(house, level === 'all'); }, [house, level]);
+
+  // ----- section cut (P1-7b): the walls, partitions and openings of the SELECTED level are cut at 1 m above its floor, like a plan
+  // section, so the floor of the level is readable at any orbit angle. Other levels are untouched.
+  const cutPlane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, -1, 0), 100), []);
+  useEffect(() => {
+    gl.localClippingEnabled = true;
+    const active: GroupName | null = level === 'all' ? null : (`Level_${level}` as GroupName);
+    if (level !== 'all') cutPlane.constant = house.levels[level].floorY + SECTION_CUT_M;
+    for (const s of house.shell) {
+      const cut = !!active && s.group === active && CUT_MESH.test(s.mesh.name);
+      // interior props (stairs, fittings) of the cut level are hidden in the Model style: a clipped prop is a ragged stump
+      if (style === 'model' && cut && /^Interior/.test(s.mesh.name)) s.mesh.visible = false;
+      for (const m of [...s.real, ...s.model]) {
+        if (!!m.clippingPlanes?.length === cut) continue;
+        m.clippingPlanes = cut ? [cutPlane] : null;
+        m.side = cut ? THREE.DoubleSide : THREE.FrontSide; // the cut walls are hollow: show their inner faces
+        m.needsUpdate = true;
+      }
+    }
+    invalidate();
+  }, [house, level, gl, cutPlane, style, themeKey]);
 
   // ----- camera: fit the room polygons of the level into the area the overlays leave free (P0-7d)
   const applyShift = useCallback(() => {
@@ -519,17 +575,22 @@ function SceneContent(p: HouseSceneProps & {
         const xs = pts.map((q) => (q.x * 0.5 + 0.5) * rect.width), ys = pts.map((q) => (-q.y * 0.5 + 0.5) * rect.height);
         return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), w: rect.width, h: rect.height };
       },
+      cut: () => ({
+        active: level !== 'all', cutY: cutPlane.constant, floorY: level === 'all' ? 0 : house.levels[level].floorY,
+        clipped: house.shell.filter((s) => s.model.some((m) => !!m.clippingPlanes?.length)).length, wallsTotal: house.shell.filter((s) => CUT_MESH.test(s.mesh.name)).length,
+      }),
       style: () => (scene.getObjectByName('Site') ? { hiddenSite: house.shell.filter((s) => s.group === 'Site' && !s.mesh.visible).length } : null),
     };
     publishHouseApi(api);
     return () => publishHouseApi(null);
-  }, [e2e, ready, roomById, camera, gl, goTo, house, rooms, level, scene]);
+  }, [e2e, ready, roomById, camera, gl, goTo, house, rooms, level, scene, cutPlane]);
 
   return (
     <>
       <color attach="background" args={[cssColor(style === 'model' ? '--model-bg' : '--surface-2')]} key={`${style}${themeKey}`} />
       <hemisphereLight args={['#ffffff', '#8a8f9c', style === 'model' ? 1.3 : 1.15]} />
       <directionalLight position={[20, 40, 30]} intensity={style === 'model' ? 1.4 : 1.7} />
+      <ContactShadow box={house.house} floorY={house.levels.UG.floorY} dark={style === 'model'} />
       <primitive
         object={house.root}
         onPointerDown={(e: any) => {
@@ -598,7 +659,7 @@ function ChipView({ spec, variant, onOpen, register }: { spec: ChipSpec; variant
           <span className="v">{b.text}</span>
         </span>
       )}
-      {variant !== 'badge' && <span className="nm">{spec.name}</span>}
+      <span className="nm">{variant === 'short' ? spec.short : spec.name}</span>
     </button>
   );
 }

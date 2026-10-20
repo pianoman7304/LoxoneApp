@@ -38,6 +38,18 @@ export function shortRoomName(display: string): string {
   return SHORT[display.trim().toLowerCase()] ?? display;
 }
 
+/**
+ * The name a compact 3D chip keeps (P1-7d): the plan's short form, else the first word of a long name, else the name. A chip may
+ * be dropped when it does not fit, but it never loses its name ("Essen 20.6°", not a bare "20.6°").
+ */
+export function chipName(display: string): string {
+  const name = display.trim();
+  const short = shortRoomName(name);
+  if (short !== name) return short;
+  const first = name.split(/[\s/]+/)[0];
+  return name.length > 9 && first.length >= 3 ? first : name;
+}
+
 export function hasShortName(display: string): boolean {
   return display.trim().toLowerCase() in SHORT;
 }

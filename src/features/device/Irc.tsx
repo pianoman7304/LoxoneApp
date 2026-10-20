@@ -12,8 +12,9 @@ import { StepAccumulator } from '../../lib/loxone/stepper';
 import { unixToLoxLocal } from '../../lib/loxone/tz';
 import type { LoxControl } from '../../lib/loxone/structure';
 import { useNow } from './common';
+import { fmtTime } from '../../lib/format/locale';
 
-const timeFmt = (unix: number, tz: string) => new Intl.DateTimeFormat('de-CH', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz }).format(new Date(unix * 1000));
+const timeFmt = (unix: number, tz: string) => fmtTime(unix, { tz });
 
 /** Thermostat (P1-1a): comfort stepper that accumulates taps, mode chips with a duration, the running timer with a countdown. */
 export function ThermostatPanel({ control, cmd }: { control: LoxControl; cmd: CommandApi }) {

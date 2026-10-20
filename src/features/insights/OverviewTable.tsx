@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Spark } from '../../components/Spark';
+import { Icon } from '../../components/Icon';
+import { lastValueIndex } from '../../lib/chart/chartData';
+import type { Series } from '../../lib/loxone/rollup';
 import { useSeries, useLiveValues } from '../../components/ChartCard';
 import type { RangeKey } from '../../app/stats/repository';
 import { formatValue } from '../../lib/loxone/format';
 import { type InsightItem, seriesExtent } from '../../lib/loxone/insights';
 
 type SortKey = 'room' | 'now' | 'spread';
+const lastValue = (s: Series): number | undefined => { const i = lastValueIndex(s.v); return i < 0 ? undefined : s.v[i] ?? undefined; };
+export const rangeLabel = (r: RangeKey): string => r.replace(/^(\d+)([HDY])$/, (_m, n, u) => `${n} ${u.toLowerCase()}`);
 
 function useVisible<T extends Element>(): [React.RefObject<T | null>, boolean] {
   const ref = useRef<T>(null);
@@ -21,22 +26,23 @@ function useVisible<T extends Element>(): [React.RefObject<T | null>, boolean] {
   return [ref, vis];
 }
 
-function Row({ item, live, compare, selected, canSelect, onOpen, onToggle, hidden }: {
-  hidden: boolean; item: InsightItem; live: number | undefined; compare: boolean; selected: boolean; canSelect: boolean; onOpen(): void; onToggle(): void;
+function Row({ item, live, compare, selected, canSelect, onOpen, onToggle, hidden, range }: {
+  range: RangeKey; hidden: boolean; item: InsightItem; live: number | undefined; compare: boolean; selected: boolean; canSelect: boolean; onOpen(): void; onToggle(): void;
 }) {
   const [ref, vis] = useVisible<HTMLTableRowElement>();
-  const { result } = useSeries(item.desc, '24H', vis);
+  const { result } = useSeries(item.desc, range, vis);
   const ext = result ? seriesExtent(result.series) : null;
   const fmt = (v: number | undefined | null) => (v === undefined || v === null ? '–' : formatValue(v, item.desc.format).text);
   return (
-    <tr ref={ref} data-testid="overview-row" data-room={item.title} hidden={hidden}>
+    <tr ref={ref} data-testid="overview-row" data-room={item.title} hidden={hidden} className="ov-row" onClick={(e) => { if ((e.target as HTMLElement).closest('input,button')) return; onOpen(); }}>
       {compare && (
         <td className="ov-check"><input type="checkbox" checked={selected} disabled={!selected && !canSelect} onChange={onToggle} aria-label={`Compare ${item.title}`} /></td>
       )}
       <th scope="row"><button className="linklike" onClick={onOpen} aria-label={`Open the chart of ${item.title}`}>{item.title}</button></th>
-      <td className="num" data-testid="ov-now">{fmt(live ?? (result ? result.series.v[result.series.v.length - 1] : undefined))}</td>
+      <td className="num" data-testid="ov-now">{fmt(live ?? (result ? lastValue(result.series) : undefined))}</td>
       <td className="num ov-range" data-testid="ov-range">{ext ? `${fmt(ext[0])} – ${fmt(ext[1])}` : '–'}</td>
       <td className="ov-spark"><Spark series={result?.series ?? null} range={result ? { from: result.from, to: result.to } : undefined} /></td>
+      <td className="ov-go" aria-hidden="true"><Icon name="chevron" size={16} /></td>
     </tr>
   );
 }
@@ -48,7 +54,6 @@ function Row({ item, live, compare, selected, canSelect, onOpen, onToggle, hidde
 export function OverviewTable({ items, hiddenKeys, compare, selected, onToggle, onOpen, range }: {
   items: InsightItem[]; hiddenKeys: Record<string, boolean>; compare: boolean; selected: string[]; onToggle(id: string): void; onOpen(id: string): void; range: RangeKey;
 }) {
-  void range;
   const [sort, setSort] = useState<{ by: SortKey; dir: 1 | -1 }>({ by: 'room', dir: 1 });
   const descs = useMemo(() => items.map((i) => i.desc), [items]);
   const live = useLiveValues(descs);
@@ -74,13 +79,14 @@ export function OverviewTable({ items, hiddenKeys, compare, selected, onToggle, 
             {compare && <th scope="col"><span className="sr-only">Compare</span></th>}
             {head('room', 'Room')}
             {head('now', 'Now')}
-            <th scope="col" className="num">24 h</th>
+            <th scope="col" className="num ov-range" data-testid="ov-range-head">{rangeLabel(range)}</th>
             <th scope="col"><span className="sr-only">Trend</span></th>
+            <th scope="col"><span className="sr-only">Open</span></th>
           </tr>
         </thead>
         <tbody>
           {sorted.map((i) => (
-            <Row key={i.id} hidden={!!hiddenKeys[i.desc.key]} item={i} live={live.get(i.desc.key)} compare={compare} selected={selected.includes(i.id)} canSelect={selected.length < 4} onOpen={() => onOpen(i.id)} onToggle={() => onToggle(i.id)} />
+            <Row key={i.id} range={range} hidden={!!hiddenKeys[i.desc.key]} item={i} live={live.get(i.desc.key)} compare={compare} selected={selected.includes(i.id)} canSelect={selected.length < 4} onOpen={() => onOpen(i.id)} onToggle={() => onToggle(i.id)} />
           ))}
         </tbody>
       </table>

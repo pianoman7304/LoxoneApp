@@ -11,6 +11,7 @@ import { openingsOf } from '../loxone/openings';
 import { isContactSensor } from '../loxone/openings';
 import type { LoxCategory, LoxControl, StructureModel } from '../loxone/structure';
 import type { LoxRoomRef } from './mapping';
+import { displayRoomName } from './names';
 
 export type HouseMode = 'lights' | 'climate' | 'air' | 'shading' | 'security';
 export const HOUSE_MODES: { id: HouseMode; label: string }[] = [
@@ -191,7 +192,7 @@ export function computeOverlay({ structure, read, modelRooms, mapping, mode }: O
     const lox = mapping.get(m.id);
     if (!lox) { out[m.id] = unmapped(m.displayName); continue; }
     const ctrls = structure.controlsInRoom(lox.uuid);
-    const name = lox.name.trim();
+    const name = displayRoomName(lox.name);
     out[m.id] = mode === 'lights' ? lights(structure, read, ctrls, name) : mode === 'climate' ? climate(read, ctrls, name) : mode === 'air' ? air(read, ctrls, name)
       : mode === 'shading' ? shading(read, ctrls, name) : security(read, ctrls, name, armed, catOf);
   }
@@ -201,7 +202,7 @@ export function computeOverlay({ structure, read, modelRooms, mapping, mode }: O
   for (const group of byLox.values()) {
     if (group.length < 2) continue;
     const primary = [...group].sort((a, b) => b.area - a.area || a.id.localeCompare(b.id))[0];
-    for (const g of group) if (g.id !== primary.id) out[g.id] = { ...out[primary.id], badge: null, linked: true, intensity: out[primary.id].intensity * 0.6, pulse: false, ring: false, aria: `${modelRooms.find((m) => m.id === g.id)!.displayName}, same room as ${mapping.get(g.id)!.name.trim()}: ${out[primary.id].aria}` };
+    for (const g of group) if (g.id !== primary.id) out[g.id] = { ...out[primary.id], badge: null, linked: true, intensity: out[primary.id].intensity * 0.6, pulse: false, ring: false, aria: `${modelRooms.find((m) => m.id === g.id)!.displayName}, same room as ${displayRoomName(mapping.get(g.id)!.name)}: ${out[primary.id].aria}` };
   }
   return out;
 }

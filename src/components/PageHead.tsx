@@ -7,7 +7,7 @@ import { Icon } from './Icon';
  * Top-level pages get a large title. Detail pages (`back`) get a compact sticky header with the back link and
  * the title, so the way back is always on screen (F11); `sub` moves to a line under it.
  */
-export function PageHead({ title, sub, back, avatar = true }: { title: string; sub?: React.ReactNode; back?: { to: string; label: string }; avatar?: boolean }) {
+export function PageHead({ title, sub, back, avatar = true, wrap = false }: { title: string; sub?: React.ReactNode; back?: { to: string; label: string }; avatar?: boolean; /** the title may use two lines instead of ending in an ellipsis (Home) */ wrap?: boolean }) {
   const user = useApp((s) => s.profile?.user ?? '?');
   if (back) {
     return (
@@ -22,7 +22,7 @@ export function PageHead({ title, sub, back, avatar = true }: { title: string; s
     );
   }
   return (
-    <header className="page-head" data-testid="page-head">
+    <header className="page-head" data-testid="page-head" data-wrap={wrap ? 'true' : undefined}>
       <h1>{title}{sub && <span className="sub">{sub}</span>}</h1>
       <span className="hide-sm"><ConnectionChip /></span>
       {avatar && <Link to="/settings" className="icon-btn" aria-label="Settings"><span className="avatar">{user.slice(0, 1).toUpperCase()}</span></Link>}

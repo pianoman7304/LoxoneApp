@@ -50,7 +50,7 @@ export interface HouseAlert { id: string; level: 'info' | 'warn' | 'alert'; text
 export function houseAlerts(model: StructureModel, r: StateReader): HouseAlert[] {
   const out: HouseAlert[] = [];
   for (const c of model.topLevelControls) {
-    const room = model.roomName(c);
+    const room = model.roomLabel(c);
     if (c.type === 'Alarm' && (r.num(c, 'level') ?? 0) > 0) out.push({ id: c.uuidAction, level: 'alert', text: `Alarm triggered (${c.name})`, control: c });
     else if ((c.type === 'Window' || c.type === 'WindowMonitor' || isContactSensor(c, model.category(c))) && windowsOpen(openingsOf([c], r, (x) => model.category(x))) > 0) out.push({ id: c.uuidAction, level: 'info', text: `${c.name} is open`, control: c });
     else if (c.type === 'Gate' && (r.num(c, 'position') ?? 0) > 0.01) out.push({ id: c.uuidAction, level: 'info', text: `${c.name} is open`, control: c });

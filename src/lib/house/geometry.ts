@@ -81,7 +81,10 @@ export function poleOfInaccessibility(poly: Pt[], precision = 0.05): { x: number
   return { x: best.x, y: best.y, r: best.d };
 }
 
-/** Length of the horizontal chord of the polygon through (x, y) that contains x (0 when the point is outside). */
+/**
+ * Width of the horizontal chord through (x, y) that is SYMMETRIC about x: twice the distance to the nearer chord end. A label is centred
+ * on x, so the chord's length alone is not enough (an off-centre anchor pushed "Lüftung / Technik" through the wall on desktop, R3-14).
+ */
 export function horizontalChord(poly: Pt[], x: number, y: number): number {
   const xs: number[] = [];
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -89,7 +92,7 @@ export function horizontalChord(poly: Pt[], x: number, y: number): number {
     if (yi > y !== yj > y) xs.push(((xj - xi) * (y - yi)) / (yj - yi) + xi);
   }
   xs.sort((a, c) => a - c);
-  for (let k = 0; k + 1 < xs.length; k += 2) if (x >= xs[k] && x <= xs[k + 1]) return xs[k + 1] - xs[k];
+  for (let k = 0; k + 1 < xs.length; k += 2) if (x >= xs[k] && x <= xs[k + 1]) return 2 * Math.min(x - xs[k], xs[k + 1] - x);
   return 0;
 }
 

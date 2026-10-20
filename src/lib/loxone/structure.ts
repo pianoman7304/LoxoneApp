@@ -1,3 +1,4 @@
+import { displayRoomName } from '../house/names';
 /** Types and indices for LoxAPP3.json. */
 export interface LoxRoom { uuid: string; name: string; image?: string; defaultRating?: number; isFavorite?: boolean; type?: number }
 export interface LoxCategory { uuid: string; name: string; image?: string; type?: string; color?: string; defaultRating?: number; isFavorite?: boolean }
@@ -85,6 +86,11 @@ export class StructureModel {
 
   roomName(c: LoxControl): string | undefined {
     return c.room ? this.roomMap.get(c.room)?.name : undefined;
+  }
+
+  /** The room as a person reads it: trimmed, level prefix removed (P1-10). Use this for everything on screen and in aria labels. */
+  roomLabel(c: LoxControl): string | undefined {
+    return displayRoomName(this.roomName(c)) || undefined;
   }
 
   category(c: LoxControl): LoxCategory | undefined {

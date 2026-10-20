@@ -51,7 +51,7 @@ describe('3D label culling (P0-7a)', () => {
   it('falls back to the compact variant before dropping a label, and urgent rooms win', () => {
     const out = layoutLabels([
       { id: 'a', x: 100, y: 100, area: 9000, variants: v(110) },
-      { id: 'b', x: 150, y: 100, area: 2000, urgent: true, variants: [{ key: 'full', w: 110, h: 30 }, { key: 'badge', w: 36, h: 30 }] },
+      { id: 'b', x: 150, y: 100, area: 2000, urgent: true, variants: [{ key: "full", w: 110, h: 30 }, { key: "short", w: 70, h: 30 }] },
     ], { w: 393, h: 600 });
     expect(out.find((p) => p.id === 'b')!.key).toBe('full');
     expect(out.find((p) => p.id === 'a')).toBeUndefined();

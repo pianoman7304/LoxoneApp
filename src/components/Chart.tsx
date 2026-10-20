@@ -3,6 +3,7 @@ import uPlot from 'uplot';
 import { type ChartLine, buildChartData, markedPoints, xRangeOf, yIncrs, yRangeOf, yTickLabels } from '../lib/chart/chartData';
 import { formatDigits, formatValue } from '../lib/loxone/format';
 import { useThemeVersion } from '../lib/themeVersion';
+import { axisTimeLabels, fmtDayTime } from '../lib/format/locale';
 import type { Series } from '../lib/loxone/rollup';
 import type { ReferenceBand } from '../lib/loxone/statistics';
 
@@ -67,7 +68,7 @@ export function Chart({ lines, range, format, height = 180, onScrub, label, yRan
         y: { range: (_u, min, max) => yRange ?? yRangeOf(min, max, digits, { bars, fixed: fixedRange ?? null, digital: digital && !fixedRange }) },
       },
       axes: [
-        { stroke: axis, grid: { stroke: grid, width: 1 }, ticks: { show: false }, font: '11px system-ui', size: 40 },
+        { stroke: axis, grid: { stroke: grid, width: 1 }, ticks: { show: false }, font: '11px system-ui', size: 40, values: (_u, splits) => { const labels = axisTimeLabels(splits as number[]); el.dataset.xLabels = labels.join('|'); return labels; } },
         {
           stroke: axis, grid: { stroke: grid, width: 1 }, ticks: { show: false }, font: '11px system-ui', size: digital ? 36 : 46,
           incrs: digital ? [1] : yIncrs(Math.min(digits, 2)),
@@ -139,8 +140,7 @@ export function readoutAt(series: Series, i: number | null, format?: string): { 
   const idx = i ?? lastValidIndex(series);
   if (idx < 0) return null;
   const v = series.v[idx];
-  const t = new Date(series.t[idx] * 1000);
-  return { value: v === null ? '–' : formatValue(v, format).text, time: t.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }), t: series.t[idx] };
+  return { value: v === null ? '–' : formatValue(v, format).text, time: fmtDayTime(series.t[idx]), t: series.t[idx] };
 }
 
 export function lastValidIndex(s: Series): number {

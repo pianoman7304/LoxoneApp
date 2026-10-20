@@ -8,6 +8,7 @@ import type { SeriesGroup } from '../lib/loxone/statistics';
 import { ActivityTimeline } from './insights/ActivityTimeline';
 import { CompareCard } from './insights/CompareCard';
 import { OverviewTable } from './insights/OverviewTable';
+import { EnergyView } from './insights/EnergyView';
 
 const GROUPS: { id: SeriesGroup; label: string }[] = [
   { id: 'temperature', label: 'Temperature' }, { id: 'humidity', label: 'Humidity' }, { id: 'co2', label: 'CO₂' }, { id: 'light', label: 'Light' },
@@ -25,7 +26,7 @@ export function Insights() {
   const model = useApp((s) => s.model)!;
   const [range, setRange] = useState<RangeKey>(() => load('lox.range', '24H'));
   const [group, setGroup] = useState<SeriesGroup>(() => load('lox.group', 'temperature'));
-  const [shared, setShared] = useState(false);
+  const [shared, setShared] = useState(true); // one scale per quantity by default: cards of one quantity are comparable at a glance
   const [compare, setCompare] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(null);
@@ -64,6 +65,7 @@ export function Insights() {
     requestAnimationFrame(() => document.getElementById(`card-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
   };
   const total = group === 'activity' ? rooms.length : items.length;
+  const shown = total - (group === 'activity' ? hiddenRooms.length : hiddenItems.length); // cards on screen: the folded ones are not counted
 
   return (
     <>
@@ -72,7 +74,7 @@ export function Insights() {
         {GROUPS.map((g) => <button key={g.id} className="pill-btn" aria-pressed={group === g.id} onClick={() => setG(g.id)}>{g.label}<span className="count">{counts[g.id]}</span></button>)}
       </div>
       <div className="toolbar">
-        <span className="note">{total} {group === 'activity' ? (total === 1 ? 'room' : 'rooms') : total === 1 ? 'chart' : 'charts'}</span>
+        <span className="note">{shown} {group === 'activity' ? (shown === 1 ? 'room' : 'rooms') : shown === 1 ? 'chart' : 'charts'}</span>
         <RangeSelector value={range} onChange={set} />
       </div>
       {roomGroup && items.length > 1 && (
@@ -82,7 +84,7 @@ export function Insights() {
           {compare && <span className="note">Tick up to {COMPARE_MAX} rooms in the table</span>}
         </div>
       )}
-      {total === 0 ? <div className="empty"><h3>Nothing to chart in this group</h3><p>Sensors and devices of this kind show up here automatically.</p></div> : group === 'activity' ? (
+      {group === 'energy' ? <EnergyView range={range} /> : total === 0 ? <div className="empty"><h3>Nothing to chart in this group</h3><p>Sensors and devices of this kind show up here automatically.</p></div> : group === 'activity' ? (
         <>
           <div className="chart-grid" data-testid="insight-grid">
             {rooms.map((r) => <ActivityTimeline key={r.id} room={r} range={range} onEmpty={onRoomEmpty} hidden={!!empties[r.id]} />)}
@@ -94,9 +96,9 @@ export function Insights() {
           {roomGroup && compare && pickedItems.length > 0 && <CompareCard items={pickedItems} range={range} />}
           {roomGroup && <OverviewTable items={items} hiddenKeys={empties} compare={compare} selected={picked} onToggle={toggle} onOpen={openCard} range={range} />}
           <div className="chart-grid" data-testid="insight-grid">
-            {items.map((it, i) => (
+            {items.map((it) => (
               <ChartCard key={it.id} hidden={!!empties[it.desc.key]} id={`card-${it.id}`} desc={it.desc} target={it.target} range={range} link={`/device/${it.desc.controlUuid}`} title={it.title} yRange={yRange}
-                colorIndex={group === 'energy' ? i : 0} onResult={onResult} highlight={open === it.id} />
+                colorIndex={0} onResult={onResult} highlight={open === it.id} />
             ))}
           </div>
           {hiddenItems.length > 0 && <details className="without-data" data-testid="without-data"><summary>{hiddenItems.length} without data in this range</summary><p className="note">{hiddenItems.map((i) => i.title).join(', ')}</p></details>}

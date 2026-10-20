@@ -254,7 +254,7 @@ test.describe('phone layout, labels and picking (P0-6, P1-3, P1-5)', () => {
     }
   });
 
-  for (const lv of ['OG', 'EG'] as const) {
+  for (const lv of ['OG', 'EG', 'UG'] as const) {
     test(`no truncated labels on ${lv}: every name fits its room (nothing ends in an ellipsis)`, async ({ page }) => {
       await house(page, `&level=${lv}`);
       await page.waitForFunction(() => (window as any).__house?.ready);
@@ -274,6 +274,35 @@ test.describe('phone layout, labels and picking (P0-6, P1-3, P1-5)', () => {
       expect(res.out.length).toBeGreaterThanOrEqual(Math.ceil(res.rooms * 0.5));
     });
   }
+
+  test('P1-8: a room whose name does not fit gets a marker dot on the plan and a callout with its name on tap', async ({ page }) => {
+    await house(page, '&level=UG');
+    await page.waitForFunction(() => (window as any).__house?.ready);
+    await page.waitForTimeout(300);
+    const dropped = await page.locator('[data-dropped]').evaluateAll((els) => els.map((e) => e.getAttribute('data-dropped')!));
+    const phone = (page.viewportSize()?.width ?? 1000) < 600;
+    if (!phone) { expect(dropped.length).toBeLessThanOrEqual(2); test.skip(dropped.length === 0, 'every name fits on a desktop plan'); }
+    expect(dropped.length).toBeGreaterThan(0);
+    // every dropped room is reachable by name: the room-list chips under the plan (phone) carry all of them
+    if (phone) for (const id of dropped) await expect(page.locator(`[data-room-chip="${id}"]`)).toBeVisible();
+    await tapRoom(page, dropped[0]);
+    await expect(page.getByTestId('plan-callout')).toBeVisible();
+  });
+
+  test('the phone plan uses the stage height: the room chips sit under the plan and the plan is not centred in empty space', async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 1000) >= 600, 'phone layout');
+    await house(page, '&level=EG');
+    await page.waitForFunction(() => (window as any).__house?.ready);
+    const plan = (await page.getByTestId('plan-EG').boundingBox())!;
+    const chips = (await page.getByTestId('plan-chips').boundingBox())!;
+    const stage = (await page.getByTestId('house-2d').boundingBox())!;
+    expect(chips.y).toBeGreaterThanOrEqual(plan.y + plan.height - 2);
+    expect(plan.y - stage.y).toBeLessThan(60); // anchored at the top, no void above
+    await expect(page.locator('[data-room-chip]').first()).toBeVisible();
+    // a chip opens its room like a tap on the plan
+    await page.locator('[data-room-chip="Room_EG_wohnen"]').click();
+    await expect(page).toHaveURL(/\/rooms\//, { timeout: 5000 });
+  });
 
   test('a small room shows a callout with its full name before opening; a large room opens at once', async ({ page }) => {
     test.skip((page.viewportSize()?.width ?? 1000) >= 600, 'on a desktop no room is under 44 pt');

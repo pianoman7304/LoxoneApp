@@ -4,6 +4,7 @@
  */
 import { Commands } from './commands';
 import { formatValue } from './format';
+import { kindLabel } from './kinds';
 import type { LoxControl } from './structure';
 
 export type IconName =
@@ -172,8 +173,14 @@ export function describeControl(c: LoxControl, r: StateReader): ControlSummary {
     }
     case 'TextState':
       return { ...base, icon: 'text', primary: r.text(c, 'textAndIcon') ?? '–' };
+    case 'CentralLightController': return { ...base, icon: 'bulb', primary: kindLabel(c.type) };
+    case 'CentralJalousie': return { ...base, icon: 'blinds', primary: kindLabel(c.type) };
+    case 'CentralGate': return { ...base, icon: 'gate', primary: kindLabel(c.type) };
+    case 'CentralAlarm': return { ...base, icon: 'shield', primary: kindLabel(c.type) };
+    case 'CentralWindow': return { ...base, icon: 'window', primary: kindLabel(c.type) };
     default:
-      return { ...base, icon: 'info', primary: c.type };
+      // never the raw type name ("EnergyManager2") as UI copy: a human kind, the type itself is an expert detail (P1-1e)
+      return { ...base, icon: 'info', primary: kindLabel(c.type) };
   }
 }
 

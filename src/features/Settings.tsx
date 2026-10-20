@@ -8,6 +8,8 @@ import { FloorPicker } from '../components/FloorPicker';
 import { resolveFloor } from '../lib/loxone/floors';
 import { isValidTimeZone } from '../lib/loxone/tz';
 import { fencFallbackAllowed } from '../lib/loxone/session';
+import { fmtDate } from '../lib/format/locale';
+import { displayRoomName } from '../lib/house/names';
 
 const TOKEN_EXCHANGE = {
   encrypted: 'encrypted',
@@ -44,7 +46,7 @@ export function Settings() {
                 : settings.fencFallback?.[profile.host] === 'declined' ? 'Declined for this Miniserver' : 'Not needed so far (you are asked if fenc fails)'}
             {profile && settings.fencFallback?.[profile.host] && <> <button className="btn" style={{ minHeight: 32, padding: '0 var(--s-3)' }} onClick={() => connection.setFencFallback(profile.host, null)} data-testid="fenc-revoke">{settings.fencFallback[profile.host] === 'approved' ? 'Revoke' : 'Ask again'}</button></>}
           </dd>
-          <dt>Token valid until</dt><dd>{profile?.auth ? validUntilToDate(profile.auth.validUntil).toLocaleDateString() : '–'}</dd>
+          <dt>Token valid until</dt><dd>{profile?.auth ? fmtDate(validUntilToDate(profile.auth.validUntil).getTime() / 1000) : '–'}</dd>
         </dl>
         <div className="btn-row" style={{ marginTop: 'var(--s-3)' }}>
           <button className="btn" onClick={() => connection.reconnect()}>Reconnect</button>
@@ -92,8 +94,8 @@ export function Settings() {
               const res = resolveFloor(r, { overrides: settings.floorOverrides, levels });
               return (
                 <div className="assign-row" key={r.uuid}>
-                  <span className="title" lang="de">{r.name.trim()}<span className="meta"> · {res.source === 'override' ? 'your choice' : res.source === 'model' ? 'from house model' : res.source === 'hint' ? 'from name' : 'not assigned'}</span></span>
-                  <FloorPicker value={res.source === 'none' ? null : res.id} label={`Floor for ${r.name.trim()}`} onChange={(f) => setFloor(r.uuid, f)} />
+                  <span className="title" lang="de">{displayRoomName(r.name)}<span className="meta"> · {res.source === 'override' ? 'your choice' : res.source === 'model' ? 'from house model' : res.source === 'hint' ? 'from name' : 'not assigned'}</span></span>
+                  <FloorPicker value={res.source === 'none' ? null : res.id} label={`Floor for ${displayRoomName(r.name)}`} onChange={(f) => setFloor(r.uuid, f)} />
                 </div>
               );
             })}

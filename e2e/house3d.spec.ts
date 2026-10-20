@@ -156,6 +156,46 @@ test('"All" is an overview: one summary chip per level, a tap on the house peels
   await expect(page.getByRole('group', { name: 'Level' }).getByRole('button', { name: 'UG', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('P1-7a: a visible 2D | 3D switch in the header, not hidden in the menu', async ({ page }) => {
+  await open(page);
+  const view = page.getByRole('group', { name: 'View' });
+  await expect(view.getByRole('button', { name: '3D', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await view.getByRole('button', { name: '2D', exact: true }).click();
+  await expect(page.getByTestId('house-2d')).toBeVisible();
+  await expect(view.getByRole('button', { name: '2D', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await view.getByRole('button', { name: '3D', exact: true }).click();
+  await expect(page.getByTestId('house-3d')).toBeVisible();
+  const box = (await view.boundingBox())!;
+  expect(box.y).toBeLessThan(200); // in the header, above the stage
+});
+
+test('P1-7b: the walls of the active level are cut at about 1 m; the other levels and "All" are not', async ({ page }) => {
+  await open(page);
+  let c = await page.evaluate(() => (window as any).__house.cut());
+  expect(c.active).toBe(false);
+  expect(c.clipped).toBe(0);
+  await level(page, 'EG');
+  await settle(page);
+  c = await page.evaluate(() => (window as any).__house.cut());
+  expect(c.active).toBe(true);
+  expect(c.cutY - c.floorY).toBeCloseTo(1.0, 2);
+  expect(c.clipped).toBeGreaterThanOrEqual(2);
+  expect(c.clipped).toBeLessThan(c.wallsTotal); // only the EG's meshes
+  await level(page, 'All');
+  await settle(page);
+  expect((await page.evaluate(() => (window as any).__house.cut())).clipped).toBe(0);
+});
+
+test('P1-7d: a compact chip keeps the room name next to its value', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await open(page);
+  await level(page, 'EG');
+  await page.getByRole('button', { name: /Lights/ }).first().click().catch(() => undefined);
+  await settle(page);
+  const labels = await page.evaluate(() => (window as any).__houseLabels());
+  for (const l of labels) expect(l.text, `chip ${l.id}`).toMatch(/[A-Za-zÄÖÜäöüé]{2}/);
+});
+
 test('the camera fits the rooms of the level: at least 70 % of the canvas width on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 852 });
   await open(page);
@@ -208,8 +248,7 @@ test('the performance probe falls back to the 2D plan and remembers it', async (
   await page.goto('/house'); // renderer 'auto': the failed probe is remembered
   await expect(page.getByTestId('house-2d')).toBeVisible();
   // the user can ask for 3D again
-  await page.getByTestId('house-menu').click();
-  await page.getByRole('menuitem', { name: '3D view' }).click();
+  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: '3D', exact: true }).click();
   await expect(page.getByTestId('house-3d')).toBeVisible();
 });
 

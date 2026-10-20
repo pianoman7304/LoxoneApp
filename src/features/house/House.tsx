@@ -19,6 +19,8 @@ import type { SceneControl } from './HouseScene';
 // The 3D scene (three + react-three-fiber + drei) is its own chunk, fetched only when /house chooses 3D.
 const HouseScene = lazy(() => import('./HouseScene'));
 
+/** distinct icons for the camera presets (P1-7a): they used to share one */
+const CAMERA_ICON = { overview: 'house', street: 'home', garden: 'sun' } as const;
 const LEVEL_OPTS: { id: 'all' | Level; label: string }[] = [{ id: 'all', label: 'All' }, { id: 'OG', label: 'OG' }, { id: 'EG', label: 'EG' }, { id: 'UG', label: 'UG' }];
 
 function Seg<T extends string>({ label, value, options, onChange, className }: { label: string; value: T; options: { id: T; label: string }[]; onChange(v: T): void; className?: string }) {
@@ -236,6 +238,8 @@ export function House() {
       <div className="house-top" ref={topRef}>
         <div className="house-head">
           <h1>House</h1>
+          <Seg label="View" value={renderer} options={[{ id: '2d', label: '2D' }, { id: '3d', label: '3D' }]} className="view-seg"
+            onChange={(v) => { if (sp.get('renderer')) { const n = new URLSearchParams(sp); n.delete('renderer'); setSp(n, { replace: true }); } if (v === '3d') { setSessionSlow(false); setHouse({ renderer: '3d', perfFallback: false }); } else setHouse({ renderer: '2d' }); }} />
           <Seg label="Level" value={level} options={LEVEL_OPTS} onChange={setLevel} className="level-seg" />
           <ModeControl mode={mode} onChange={(m) => setHouse({ mode: m })} narrow={narrow} />
           {canZoom && !touch && (
@@ -250,16 +254,14 @@ export function House() {
             {menu && (
               <div className="menu" role="menu" onClick={() => setMenu(false)}>
                 <Link to="/house/map" role="menuitem" className="menu-item"><Icon name="map" />Map rooms</Link>
-                <button role="menuitem" className="menu-item" aria-pressed={renderer === '2d'} onClick={() => setHouse({ renderer: '2d' })}><Icon name="rooms" />2D plan</button>
-                <button role="menuitem" className="menu-item" aria-pressed={renderer === '3d'} onClick={() => { setSessionSlow(false); setHouse({ renderer: '3d', perfFallback: false }); }}><Icon name="cube" />3D view</button>
-                <button role="menuitem" className="menu-item" onClick={() => { setSessionSlow(false); setHouse({ renderer: 'auto', perfFallback: false }); }}><Icon name="reset" />Automatic</button>
+                <button role="menuitem" className="menu-item" onClick={() => { setSessionSlow(false); setHouse({ renderer: 'auto', perfFallback: false }); }}><Icon name="reset" />Choose view automatically</button>
                 {renderer === '3d' && (
                   <>
                     <div className="menu-label">Camera</div>
-                    {(['overview', 'street', 'garden'] as const).map((k) => <button key={k} role="menuitem" className="menu-item" onClick={() => sceneCtl.current?.goTo(k)}><Icon name="cube" />{k[0].toUpperCase() + k.slice(1)}</button>)}
+                    {(['overview', 'street', 'garden'] as const).map((k) => <button key={k} role="menuitem" className="menu-item" onClick={() => sceneCtl.current?.goTo(k)}><Icon name={CAMERA_ICON[k]} />{k[0].toUpperCase() + k.slice(1)}</button>)}
                     <div className="menu-label">Style</div>
-                    <button role="menuitemradio" aria-checked={style === 'model'} className="menu-item" onClick={() => setHouse({ style: 'model' })}>Model</button>
-                    <button role="menuitemradio" aria-checked={style === 'realistic'} className="menu-item" onClick={() => setHouse({ style: 'realistic' })}>Realistic</button>
+                    <button role="menuitemradio" aria-checked={style === 'model'} className="menu-item" onClick={() => setHouse({ style: 'model' })}><Icon name="cube" />Model</button>
+                    <button role="menuitemradio" aria-checked={style === 'realistic'} className="menu-item" onClick={() => setHouse({ style: 'realistic' })}><Icon name="sun" />Realistic</button>
                   </>
                 )}
                 {wide && renderer === '3d' && <button role="menuitem" className="menu-item" aria-pressed={surroundings} onClick={() => setHouse({ surroundings: !surroundings })}><Icon name="map" />Surroundings</button>}

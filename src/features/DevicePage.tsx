@@ -119,7 +119,7 @@ function DeviceView({ control }: { control: LoxControl }) {
         <section className="section" style={{ marginTop: 'var(--s-4)' }}>
           <div className="toolbar"><h2 style={{ fontSize: 'var(--fs-lg)' }}>History</h2><RangeSelector value={range} onChange={setRange} /></div>
           <div className="stack" style={{ gap: 'var(--s-3)' }}>
-            {charts.map(({ desc: d, target }, i) => <ChartCard key={d.key} desc={d} target={target} range={range} title={quantityLabel(d)} height={220} colorIndex={i} />)}
+            {charts.map(({ desc: d, target }, i) => <ChartCard key={d.key} desc={d} target={target} range={range} title={quantityLabel(d)} subtitle={d.controlUuid !== control.uuidAction ? d.controlName : undefined} height={220} colorIndex={i} />)}
           </div>
         </section>
       )}

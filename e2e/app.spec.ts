@@ -135,8 +135,55 @@ test('connection banner is truthful when the link drops and recovers', async ({ 
 test('app starts instantly from cache and shows stale data while reconnecting', async ({ page }) => {
   await loginDemo(page);
   await page.waitForTimeout(6000); // snapshot throttle (5 s)
-  await page.reload();
-  await expect(page.getByRole('heading', { name: 'Bramasole Maienfeld' })).toBeVisible({ timeout: 20_000 });
+  await mockGet('/__mock/initial-delay?ms=3500'); // keeps the cached data "stale" for a few seconds after the reload
+  try {
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Bramasole Maienfeld' })).toBeVisible({ timeout: 20_000 });
+    // P1-2d: cached cards are dimmed, say "last known" and do not send commands
+    const c = card(page, 'Licht Wohnen');
+    await expect(c).toHaveAttribute('data-offline', 'true');
+    await expect(c.getByTestId('last-known')).toContainText(/last known · /);
+    expect(await c.evaluate((el) => Number(getComputedStyle(el).opacity))).toBeLessThan(0.8);
+    const controls = async () => ((await mockGet('/__mock/commands')) as string[]).filter((l) => /\/sps\/ios?\//.test(l) && !/gethistory/.test(l)).length;
+    const before = await controls();
+    await c.locator('.card-main').click();
+    await expect(page.locator('.toast').first()).toContainText(/Offline/);
+    expect(await controls()).toBe(before);
+    await expect(c).not.toHaveAttribute('data-offline', 'true', { timeout: 15_000 });
+  } finally { await mockGet('/__mock/initial-delay?ms=20'); }
+});
+
+test.describe('Home v2 (P1-2)', () => {
+  test('the house title is never cut, the status tiles wrap inside the screen, and cards are compact', async ({ page }) => {
+    await loginDemo(page);
+    const h1 = page.getByTestId('page-head').locator('h1');
+    expect(await h1.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && getComputedStyle(el).textOverflow !== 'ellipsis')).toBe(true);
+    const vw = page.viewportSize()!.width;
+    const tiles = await page.locator('.status-chip').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.right]; }));
+    expect(tiles.length).toBeGreaterThanOrEqual(3);
+    for (const [l, r] of tiles) { expect(l).toBeGreaterThanOrEqual(0); expect(r).toBeLessThanOrEqual(vw + 0.5); }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    if (vw < 600) {
+      // about 8 to 10 devices on the first screen of a phone
+      const vh = page.viewportSize()!.height;
+      const visible = await page.getByTestId('favourites').getByTestId('device-card').evaluateAll((els, h) => els.filter((e) => e.getBoundingClientRect().bottom <= h - 70).length, vh);
+      expect(visible).toBeGreaterThanOrEqual(6);
+    }
+    // names are trimmed everywhere on Home: no "EG Wohnen "
+    await expect(page.getByTestId('room-tile').filter({ hasText: 'EG ' })).toHaveCount(0);
+    const text = await page.locator('main').innerText();
+    expect(text).not.toMatch(/\bEG [A-ZÄÖÜ]/);
+  });
+
+  test('central controls and favourite moods are real controls of the structure', async ({ page }) => {
+    await loginDemo(page);
+    await expect(page.getByTestId('central')).toContainText('Zentral Beleuchtung');
+    await expect(page.getByTestId('central')).toContainText('Zentral Beschattung');
+    const moods = page.getByTestId('moods');
+    await expect(moods).toBeVisible();
+    await expect(moods.getByRole('button')).not.toHaveCount(0);
+    await expect(moods).not.toContainText('Hell · Hell'); // room · mood
+  });
 });
 
 test.describe('command semantics (P0-1, P0-2, P0-3)', () => {
@@ -406,6 +453,7 @@ test.describe('secured controls and sign-out (P0-4, P0-10)', () => {
     await loginDemo(page);
     const before = (await mockGet('/__mock/tokens')).count as number;
     await page.goto('/settings');
+    await expect(page.getByTestId('conn-info')).toContainText(/State\s*connected/); // killtoken needs a live session
     await page.getByTestId('sign-out').click();
     await expect(page.getByTestId('login-form')).toBeVisible();
     await expect.poll(async () => (await mockGet('/__mock/tokens')).count as number, { timeout: 8000 }).toBeLessThan(before);
@@ -483,6 +531,9 @@ test.describe('stats for all sensors (P0-8) and Insights v2 (P1-1)', () => {
     expect(await names()).toEqual([...byRoom].reverse());
     await page.getByTestId('sort-now').click();
     expect(await names()).toHaveLength(byRoom.length);
+    await expect(page.getByTestId('shared-y')).toHaveAttribute('aria-pressed', 'true'); // on by default (P1-3e)
+    await page.getByTestId('shared-y').click();
+    await expect(page.getByTestId('shared-y')).toHaveAttribute('aria-pressed', 'false');
     await page.getByTestId('shared-y').click();
     await expect(page.getByTestId('shared-y')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('compare-toggle').click();
@@ -494,6 +545,59 @@ test.describe('stats for all sensors (P0-8) and Insights v2 (P1-1)', () => {
     await page.getByTestId('compare-toggle').click();
     await page.getByRole('button', { name: /^Open the chart of/ }).first().click();
     await expect(page.locator('[data-testid="chart-card"][data-highlight="true"]')).toHaveCount(1);
+  });
+
+  test('P1-3: the table follows the range, its "now" is the card\'s "now", targets have a legend, rows are tappable', async ({ page }) => {
+    await loginDemo(page);
+    await gotoTab(page, 'Insights');
+    await expect(page.getByTestId('overview-row').first()).toBeVisible();
+    await expect(page.getByTestId('ov-range-head')).toHaveText(/24 h/);
+    await page.getByTestId('range').getByRole('button', { name: '7D' }).click();
+    await expect(page.getByTestId('ov-range-head')).toHaveText(/7 d/);
+    const row = page.getByTestId('overview-row').first();
+    const room = (await row.getAttribute('data-room'))!;
+    const card = page.getByTestId('chart-card').filter({ has: page.locator('header .t', { hasText: new RegExp(`^${room}$`) }) }).first();
+    await card.scrollIntoViewIfNeeded();
+    await expect(card.locator('canvas')).toBeVisible({ timeout: 30_000 });
+    await expect(card.getByTestId('readout-value')).toBeVisible();
+    const tableNow = (await row.getByTestId('ov-now').innerText()).trim();
+    await expect.poll(async () => (await card.getByTestId('readout-value').innerText()).trim()).toBe(tableNow);
+    // one language: the quantity, not the Loxone state name
+    await expect(card.locator('header .s')).toHaveCount(1);
+    expect(await card.locator('header .s').innerText()).toBe('Temperature');
+    // a setpoint is explained by a legend entry
+    const withTarget = page.getByTestId('chart-card').filter({ has: page.locator('header .t', { hasText: /^(Bad|Büro\/Geräte)$/ }) }).first();
+    await withTarget.scrollIntoViewIfNeeded();
+    await expect(withTarget.getByTestId('chart-legend')).toContainText('Target', { timeout: 30_000 });
+    // the whole row is the tap target and shows a chevron; a tap highlights the card
+    await expect(row.locator('.ov-go')).toBeVisible();
+    await row.getByTestId('ov-now').click();
+    await expect(page.locator('[data-testid="chart-card"][data-highlight="true"]')).toHaveCount(1);
+    // no horizontal overflow of the table on a phone
+    const overflow = await page.getByTestId('overview').evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
+
+  test('P1-4: the Energy page has totals marked "so far", self-sufficiency, one production/consumption chart, decimals and semantic colours', async ({ page }) => {
+    await loginDemo(page);
+    await gotoTab(page, 'Insights');
+    await page.getByRole('button', { name: /^Energy/ }).click();
+    const energy = page.getByTestId('energy');
+    await expect(energy.getByTestId('energy-today')).toContainText('Today, so far');
+    await expect(energy.getByTestId('energy-month')).toContainText('This month, so far');
+    await expect(energy.getByTestId('energy-today').locator('b')).toHaveText(/^\d+\.\d{1,2} kWh$/, { timeout: 30_000 });
+    await expect(energy.getByTestId('energy-self')).toContainText(/about \d+ %/, { timeout: 30_000 });
+    const chart = energy.getByTestId('energy-chart');
+    await expect(chart.locator('canvas')).toBeVisible({ timeout: 30_000 });
+    // production = yellow-green, consumption = blue: not the same blue for both (F14)
+    const [pv, cons] = await chart.locator('.legend-chips .lg-line').evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundColor));
+    expect(pv).not.toBe(cons);
+    // the chart actually draws something in those colours
+    const marks = await chart.locator('canvas').evaluate((cv) => { const c = cv as HTMLCanvasElement; const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && (d[i] + d[i + 1] + d[i + 2]) % 765 !== 0) n++; return n; });
+    expect(marks).toBeGreaterThan(50);
+    // 24 H: the latest hourly bar is the running hour
+    await expect(energy.getByTestId('energy-sofar')).toContainText('so far');
+    await expect(chart).toContainText('kWh per hour');
   });
 
   test('humidity, light and activity: per-room cards and timelines collected on this device', async ({ page }) => {
@@ -706,6 +810,19 @@ test.describe('chart honesty (P0-4)', () => {
     probe(await settledChartMarks(page));
   });
 
+  test('P1-5: chart axes and readouts use a 24-hour clock and dd.MM. dates (no am/pm, no 10/19/26)', async ({ page }) => {
+    await loginDemo(page);
+    await gotoTab(page, 'Insights');
+    const host = page.getByTestId('chart').first();
+    await expect(host).toBeVisible({ timeout: 30_000 });
+    await expect.poll(async () => (await host.getAttribute('data-x-labels')) ?? '').not.toBe('');
+    const labels = ((await host.getAttribute('data-x-labels')) ?? '').split('|').filter(Boolean);
+    for (const l of labels) expect(l, l).toMatch(/^(\d\d:\d\d|\d\d\.\d\d\.)$/);
+    const readout = await page.getByTestId('chart-card').first().locator('.readout span').innerText().catch(() => '');
+    expect(readout).not.toMatch(/\b(am|pm)\b/i);
+    expect(readout).not.toMatch(/\d\/\d/);
+  });
+
   test('thermostat, gate and blind pages: no grid without a mark, even with seconds of local data', async ({ page }) => {
     await loginDemo(page);
     await page.waitForTimeout(13_000); // the collector's first sample (8 s) and its flush: a few samples a few seconds apart
@@ -735,4 +852,20 @@ test('P0-6: before the first states arrive nothing shows a default as a fact; th
     await expect(page.getByTestId('status-strip')).not.toHaveAttribute('data-ready', 'false', { timeout: 15_000 });
     await expect(first.getByTestId('card-value')).not.toHaveText('–');
   } finally { await mockGet('/__mock/initial-delay?ms=20'); }
+});
+
+test('P1-6: search is ranked, grouped by room with trimmed names, shows human kinds, and has Rooms and Scenes', async ({ page }) => {
+  await loginDemo(page);
+  await gotoTab(page, 'Search');
+  await page.getByTestId('search-input').fill('wohnen');
+  await expect(page.getByTestId('search-rooms')).toContainText('Wohnen');
+  await expect(page.getByTestId('search-group').first()).toBeVisible();
+  const text = await page.getByTestId('search-results').innerText();
+  expect(text).not.toMatch(/LightControllerV2|Jalousie|IRoomController|InfoOnly/);
+  expect(text).not.toMatch(/EG Wohnen/);
+  await expect(page.getByTestId('search-result').first().locator('.meta')).toHaveText(/^(Light|Blind|Thermostat|Temperature|Dimmer|Switch|Humidity|CO₂|Brightness|Window|Sensor)/);
+  await page.getByTestId('search-input').fill('gemüt');
+  await expect(page.getByTestId('search-scenes')).toContainText('Gemütlich');
+  await page.getByTestId('search-input').fill('licht wohnen');
+  await expect(page.getByTestId('search-result').first()).toContainText('Licht Wohnen');
 });
