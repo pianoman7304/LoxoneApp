@@ -16,6 +16,7 @@ export const TABS: { to: string; label: string; icon: UiIcon; end?: boolean }[] 
 
 export function Shell() {
   const toasts = useApp((s) => s.toasts);
+  const statesReady = useApp((s) => s.statesReady); // review shots wait for it (R4-18)
   const loc = useLocation();
   void loc;
   return (
@@ -30,7 +31,7 @@ export function Shell() {
         <div className="spacer" />
         <NavLink to="/settings" className="side-link"><Icon name="settings" />Settings</NavLink>
       </aside>
-      <main className="main" id="main">
+      <main className="main" id="main" data-states={statesReady ? 'ready' : 'waiting'}>
         <ConnectionBanner />
         <Outlet />
       </main>

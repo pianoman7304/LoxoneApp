@@ -68,7 +68,7 @@ export function fitLevel(q: FitRequest): Fit {
   let lo = 2, hi = 600;
   for (let i = 0; i < 50; i++) {
     const mid = (lo + hi) / 2, e = extent(mid);
-    if (e.w <= usableW * frac && e.h <= usableH * 0.96) hi = mid; else lo = mid;
+    if (e.w <= usableW * frac && e.h <= usableH * 0.9) hi = mid; else lo = mid;
   }
   return { position: orbit(target, hi, az, el), target, distance: hi, azimuthDeg: az, shift: { x: (q.insets.left - q.insets.right) / 2, y: (q.insets.top - q.insets.bottom) / 2 } };
 }

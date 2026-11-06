@@ -27,7 +27,7 @@ function Circuit({ parent, sub, label, disabled }: { parent: LoxControl; sub: Lo
     <div className="circuit" data-testid="circuit" data-name={label}>
       <div className="circuit-head">
         <span className="title">{label}</span>
-        {isDimmer ? <span className="num meta">{live > 0 ? `${Math.round(live)}%` : 'Off'}</span> : null}
+        <span className="num meta" data-testid="circuit-state">{live > 0 ? (isDimmer ? `${Math.round(live)}%` : 'On') : 'Off'}</span>
         <button role="switch" className="switch" aria-checked={live > 0} aria-label={`${label} on or off`} disabled={disabled || busy} aria-busy={busy || undefined} data-testid="circuit-switch" onClick={() => send(live > 0 ? Commands.off : Commands.on)} />
       </div>
       {isDimmer && <CircuitSlider value={Math.round(live)} label={label} disabled={disabled || busy} onCommit={(v) => send(Commands.dim(v))} />}

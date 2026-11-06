@@ -66,8 +66,8 @@ export const DeviceCard = memo(function DeviceCard({ control, roomName, showRoom
         <span className="card-top"><span className="card-icon"><Icon name={s.icon} />{busy && <span className="ring" aria-hidden="true" />}</span></span>
         <span>
           <span className={`card-value${small ? ' small' : ''}`} data-testid="card-value">{s.primary}</span>
-          {offline ? <span className="card-sub" style={{ display: 'block' }} data-testid="last-known">last known · {ago(stale ? snapshotAt ?? lastUpdate : lastUpdate ?? snapshotAt ?? undefined, Date.now())}</span>
-            : s.secondary && <span className="card-sub" style={{ display: 'block' }}>{s.secondary}</span>}
+          {offline ? <span className="card-sub" style={{ display: 'block' }} data-testid="last-known"><span className="sr-only">last known · </span><span className="lk"><Icon name="clock" size={12} />{ago(stale ? snapshotAt ?? lastUpdate : lastUpdate ?? snapshotAt ?? undefined, Date.now()).replace(/ ago$/, '')}</span></span>
+            : s.secondary && control.type !== 'Meter' && <span className="card-sub" style={{ display: 'block' }}>{s.secondary}</span>}
           <span className="card-name" style={{ display: 'block', marginTop: 4 }}>{control.name}</span>
           {showRoom && roomName && <span className="card-room" style={{ display: 'block' }}>{displayRoomName(roomName)}</span>}
         </span>

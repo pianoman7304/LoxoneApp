@@ -196,7 +196,7 @@ test('P1-7d: a compact chip keeps the room name next to its value', async ({ pag
   for (const l of labels) expect(l.text, `chip ${l.id}`).toMatch(/[A-Za-zÄÖÜäöüé]{2}/);
 });
 
-test('the camera fits the rooms of the level: at least 70 % of the canvas width on a phone', async ({ page }) => {
+test('the camera fits the rooms of the level: at least 85 % of the canvas width on a phone (P1-3)', async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 852 });
   await open(page);
   for (const l of ['EG', 'OG', 'UG']) {
@@ -204,7 +204,7 @@ test('the camera fits the rooms of the level: at least 70 % of the canvas width 
     await settle(page);
     const e = await page.evaluate(() => (window as any).__house.extent());
     expect(e, l).toBeTruthy();
-    expect((e.x1 - e.x0) / e.w, l).toBeGreaterThanOrEqual(0.7);
+    expect((e.x1 - e.x0) / e.w, l).toBeGreaterThanOrEqual(0.85);
     expect(e.x0, l).toBeGreaterThanOrEqual(-2);
     expect(e.x1, l).toBeLessThanOrEqual(e.w + 2);
   }

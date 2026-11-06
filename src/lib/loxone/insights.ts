@@ -115,4 +115,6 @@ export function deviceCharts(model: StructureModel, control: LoxControl): { desc
 
 const QUANTITY: Partial<Record<SeriesGroup, string>> = { temperature: 'Temperature', humidity: 'Humidity', co2: 'CO₂', light: 'Brightness' };
 /** One language for chart titles (P1-3d): the displayed quantity, never the Loxone state name ("Temperatur"). */
-export function quantityLabel(d: Pick<SeriesDescriptor, 'group' | 'label'>): string { return (d.group && QUANTITY[d.group]) || d.label; }
+export function quantityLabel(d: Pick<SeriesDescriptor, 'group' | 'label'>): string { return (d.group && QUANTITY[d.group]) || ENGLISH[d.label.toLowerCase()] || d.label; }
+/** the Miniserver's German state names for energy series, in the UI's language (R4-14) */
+const ENGLISH: Record<string, string> = { leistung: 'Power', produktion: 'Production', erzeugung: 'Production', verbrauch: 'Consumption', bezug: 'Grid import', einspeisung: 'Feed-in' };

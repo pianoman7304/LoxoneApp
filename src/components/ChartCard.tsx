@@ -143,14 +143,17 @@ export function ChartCard({ desc, range, title, subtitle, link, height = 160, co
   const name = title ?? desc.controlName;
   // the setpoint (P1-2, R4-05): the Miniserver's own target series when it covers real time, otherwise the CURRENT target as a horizontal dashed
   // reference line across the window ("Target 21.5°": honest, it is the current target and not history). It is part of the y range.
+  const collecting = !!result && isCollecting(result.source, result.series, { from: result.from, to: result.to });
   const targetNow = useLiveValue(target ?? desc);
   const tgtCollecting = !tgt.result || isCollecting(tgt.result.source, tgt.result.series, { from: tgt.result.from, to: tgt.result.to });
   const targetLine = useMemo<{ series: SeriesResult['series']; current: number | undefined; history: boolean } | null>(() => {
-    if (!target || !result) return null;
+    if (!target || !result || collecting) return null; // a collecting card is a compact strip: no reference line
     if (tgt.result && tgt.result.series.t.length > 1 && !tgtCollecting) return { series: tgt.result.series, current: targetNow, history: true };
     if (targetNow === undefined || !Number.isFinite(targetNow)) return null;
     return { series: { t: [result.from, result.to], v: [targetNow, targetNow], step: true }, current: targetNow, history: false };
-  }, [target, result, tgt.result, tgtCollecting, targetNow]);
+  }, [target, result, collecting, tgt.result, tgtCollecting, targetNow]);
+  // the target is always on the axis, also on a shared scale (P1-2)
+  const effYRange = useMemo<[number, number] | null | undefined>(() => (yRange && targetLine?.current !== undefined ? [Math.min(yRange[0], targetLine.current - 0.2), Math.max(yRange[1], targetLine.current + 0.2)] : yRange), [yRange, targetLine]);
   const lines = useMemo<ChartLine[] | null>(() => {
     if (!result) return null;
     const out: ChartLine[] = [{ series: result.series, label: `${name} ${desc.label}`, color: colorVar ?? COLORS[colorIndex % 3], gapSec: gapThresholdSec(desc), hold: desc.stepAfter }];
@@ -160,7 +163,6 @@ export function ChartCard({ desc, range, title, subtitle, link, height = 160, co
   // spoken/printed once and in one language: "Bad Temperature", never "Bad Temperatur" or "Temperature Temperatur"
   const qName = quantityLabel(desc);
   const summaryName = name === qName || desc.label === '' || name === desc.label ? name : `${name} ${qName}`;
-  const collecting = !!result && isCollecting(result.source, result.series, { from: result.from, to: result.to });
   const noPoints = !!result && result.series.t.length === 0;
   const summary = useMemo(() => (result ? chartSummary(result.series, summaryName, range, desc.format, { now: nv, words, collecting: collecting ? { since: result.localSince ? fmtClock(result.localSince) : undefined } : null }).text : ''), [result, summaryName, range, desc.format, nv, words, collecting]);
   const sumId = `cs-${desc.key.replace(/[^a-z0-9]/gi, '')}`;
@@ -190,7 +192,7 @@ export function ChartCard({ desc, range, title, subtitle, link, height = 160, co
             </div>
           )}
           <Chart lines={lines} range={{ from: result.from, to: result.to }} format={desc.format} height={collecting ? Math.min(height, COLLECTING_STRIP) : height} onScrub={setScrub} label={`${name} ${desc.label}`.trim()}
-          yRange={yRange} fixedRange={desc.fixedRange} bands={referenceBands(desc)} describedBy={sumId} />
+          yRange={effYRange} fixedRange={desc.fixedRange} bands={referenceBands(desc)} describedBy={sumId} />
         </>
         : <div className="chart-empty" style={{ height }}>Could not load data</div>}
       {result && (

@@ -514,3 +514,55 @@ button.row { text-align: left; }
 /* shot review fixes: the legend wraps instead of cutting off "Warm" and the CO2 bands; the offline line may use two lines */
 .stage-legend { flex-wrap: wrap; overflow: visible; row-gap: 4px; }
 .card[data-offline='true'] .card-sub { white-space: normal; }
+
+/* ---------- round 5: 2D "All" in columns on wide screens, Small rooms in one scrolling row, good-state tints ---------- */
+.plan-title { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-2); }
+.plan-open { color: var(--accent); font-weight: 600; font-size: var(--fs-sm); }
+.plan-wrap[data-overview='true'] { cursor: pointer; }
+.plan-chips-title { font-size: var(--fs-xs); font-weight: 700; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; margin: var(--s-3) var(--s-2) 0; }
+@media (min-width: 900px) {
+  .plan-stack[data-overview='true'] { flex-direction: row; align-items: flex-start; overflow-y: auto; padding-bottom: var(--s-6); gap: var(--s-4); }
+  .plan-stack[data-overview='true'] .plan-wrap { flex: 1 1 0; min-width: 0; }
+  .plan-stack[data-overview='true'] .plan { max-height: none; width: 100%; }
+}
+@media (max-width: 599px) {
+  .plan-chips { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; flex: none; padding: var(--s-2) var(--s-2) var(--s-3); margin-top: var(--s-1); -webkit-overflow-scrolling: touch; }
+  .plan-chip { flex: none; white-space: nowrap; }
+}
+
+/* ---------- round 5: desktop layout pass (R4-13, R3-15, R3-16) ---------- */
+.device-layout { display: block; }
+.device-main > .panel, .device-main > .hero { max-width: 720px; }
+@media (min-width: 900px) {
+  /* the banner spans exactly the content column (the content has a wider side padding than a phone) */
+  .banner { margin: 0 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--border); }
+  /* desktop header: back link, a divider, then the title: a clear hierarchy instead of "‹ Wohnen Licht Wohnen" */
+  .page-head.compact { display: flex; align-items: center; gap: var(--s-3); }
+  .page-head.compact .back { margin-left: 0; flex: none; color: var(--text-3); font-weight: 500; }
+  .page-head.compact .back-label::after { content: ''; display: inline-block; width: 1px; height: 22px; background: var(--border-strong, var(--border)); margin-left: var(--s-3); vertical-align: middle; }
+  .page-head.compact h1 { text-align: left; font-size: var(--fs-2xl); flex: 1; }
+  .page-head.compact .head-spacer { display: none; }
+  /* Rooms: chips then a trailing chevron, so its x position is the same on every row */
+  .room-row { display: flex; align-items: center; gap: var(--s-3); }
+  .room-row > svg:last-child { margin-left: var(--s-2); flex: none; }
+}
+@media (min-width: 1180px) {
+  .main { max-width: 1280px; }
+  .device-layout { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: var(--s-8); align-items: start; }
+  .device-main { position: sticky; top: calc(var(--banner-h, 0px) + 72px); }
+  .device-side > .section:first-child { margin-top: 0 !important; }
+}
+
+/* ---------- round 5: Home v2.1 ---------- */
+.status-strip[data-stale='true'] .status-chip, .status-chip[data-stale='true'] { opacity: 0.6; }
+.status-chip .lbl { display: inline-flex; align-items: center; gap: 4px; }
+.status-chip .lbl svg { width: 12px; height: 12px; }
+.grid.compact { align-items: stretch; } /* cards of one row share a height; rows keep their own */
+.grid.compact .card { height: 100%; }
+.card-sub .lk { display: inline-flex; align-items: center; gap: 4px; }
+.card-sub .lk svg { width: 12px; height: 12px; }
+.card[data-offline='true'] .card-sub { white-space: nowrap; }
+@media (max-width: 440px) { .status-chip > svg { display: block; width: 18px; height: 18px; flex: none; } .status-chip { padding: var(--s-2); gap: 6px; } }
+
+/* Energy v1.1: tiles grouped by their time base */
+.energy-tile .grp { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-3); }

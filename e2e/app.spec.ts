@@ -344,9 +344,11 @@ test.describe('confirm before opening (P0-3) and sheet interaction (P1-9)', () =
     await loginDemo(page);
     await openDevice(page, 'Türklingel Gong');
     const before: string[] = await mockGet('/__mock/commands');
+    await expect(page.getByTestId('detail-value')).toHaveText('Ready'); // P1-7: not the verb "Push"
     await page.getByTestId('push').click();
     await expect.poll(async () => ((await mockGet('/__mock/commands')) as string[]).slice(before.length).filter((l) => l.endsWith('/pulse')).length).toBe(1);
     await expect(page.getByTestId('confirm-yes')).toHaveCount(0);
+    await expect(page.getByTestId('last-pulse')).toContainText(/Last pushed \d{1,2}:\d{2}/);
   });
 
   test('a double tap on a secured button keeps the password sheet open (backdrop taps right after opening are ignored)', async ({ page }) => {
@@ -402,13 +404,15 @@ test.describe('confirm before opening (P0-3) and sheet interaction (P1-9)', () =
     await expect(page.getByTestId('blind-glyph')).toBeVisible();
     await expect(page.getByTestId('slider-position')).toBeVisible();
     await expect(page.getByTestId('slider-shadePosition')).toBeVisible();
-    await expect(page.getByTestId('blind-auto')).toHaveAttribute('aria-checked', 'true');
+    // P1-7: Auto | Shade | Manual is one segmented control; Auto shows its real state
+    await expect(page.getByTestId('blind-auto')).toHaveAttribute('aria-pressed', 'true');
     const stop = page.getByTestId('blind-stop');
-    expect(await stop.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(await page.getByTestId('blind-shade').evaluate((el) => getComputedStyle(el).backgroundColor));
+    expect(await stop.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(await page.getByTestId('blind-open').evaluate((el) => getComputedStyle(el).backgroundColor));
+    await page.getByTestId('blind-manual').click();
+    await expect(page.getByTestId('blind-auto')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('blind-manual')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('blind-auto').click();
-    await expect(page.getByTestId('blind-auto')).toHaveAttribute('aria-checked', 'false');
-    await page.getByTestId('blind-auto').click();
-    await expect(page.getByTestId('blind-auto')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('blind-auto')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('a light has circuit dimmers under its moods', async ({ page }) => {
@@ -639,10 +643,12 @@ test.describe('stats for all sensors (P0-8) and Insights v2 (P1-1)', () => {
     await gotoTab(page, 'Insights');
     await page.getByRole('button', { name: /^Energy/ }).click();
     const energy = page.getByTestId('energy');
-    await expect(energy.getByTestId('energy-today')).toContainText('Today, so far');
-    await expect(energy.getByTestId('energy-month')).toContainText('This month, so far');
+    await expect(energy.getByTestId('energy-today')).toContainText(/Today[\s\S]*so far/);
+    await expect(energy.getByTestId('energy-month')).toContainText(/This month[\s\S]*so far/);
     await expect(energy.getByTestId('energy-today').locator('b')).toHaveText(/^\d+\.\d{1,2} kWh$/, { timeout: 30_000 });
     await expect(energy.getByTestId('energy-self')).toContainText(/about \d+ %/, { timeout: 30_000 });
+    // P1-8: the three tiles name their time base
+    await expect(energy.getByTestId('energy-self')).toContainText('Range 24H');
     const chart = energy.getByTestId('energy-chart');
     await expect(chart.locator('canvas')).toBeVisible({ timeout: 30_000 });
     // production = yellow-green, consumption = blue: not the same blue for both (F14)

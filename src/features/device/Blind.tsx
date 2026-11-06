@@ -14,6 +14,7 @@ export function BlindGlyph({ pos, slat }: { pos: number; slat: number }) {
   return (
     <svg width={w} height={h + 8} viewBox={`0 0 ${w} ${h + 8}`} role="img" aria-label={`Blind ${Math.round(pos * 100)}% closed`} className="blind-glyph" data-testid="blind-glyph">
       <rect x="1" y="1" width={w - 2} height={h + 6} rx="4" fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="2" />
+      {covered > 1 && <rect x="3" y={3 + covered - 1.5} width={w - 6} height="3" rx="1.5" fill="currentColor" data-testid="blind-rail" />}
       {Array.from({ length: n }, (_, i) => {
         const y = 3 + i * slatH;
         if (y - 3 >= covered) return null;
@@ -55,14 +56,14 @@ export function BlindPanel({ control, cmd }: { control: LoxControl; cmd: Command
         <SliderControl control={control} stateName="position" scale={100} label="Position" unit="% closed" hint={['Open', 'Closed']} disabled={cmd.busy} onCommit={(v) => cmd.send(Commands.blindPosition(v))} />
       </div>
       {hasSlats && <SliderControl control={control} stateName="shadePosition" scale={100} label="Slats" unit="%" hint={['Horizontal', 'Closed']} disabled={cmd.busy} onCommit={(v) => cmd.send(Commands.blindSlats(v))} />}
-      <div className="btn-row" style={{ marginTop: 'var(--s-3)' }}>
-        <CommandButton cmd={cmd} command={Commands.blindShade} testId="blind-shade">Shade</CommandButton>
-        {isAutomatic && (
-          <label className="row auto-row" style={{ padding: 0, minHeight: 'var(--tap)', flex: '1 1 160px' }}>
-            <span className="grow"><span className="title">Automatic</span><br /><span className="meta">{auto ? 'On: follows sun and weather' : 'Off: manual only'}</span></span>
-            <button role="switch" className="switch" aria-checked={auto} aria-label="Automatic" disabled={cmd.busy} aria-busy={cmd.active(auto ? Commands.blindNoAuto : Commands.blindAuto) || undefined} data-testid="blind-auto" onClick={() => cmd.send(auto ? Commands.blindNoAuto : Commands.blindAuto)} />
-          </label>
-        )}
+      <div className="field" style={{ marginTop: 'var(--s-3)' }}>
+        <label>Mode</label>
+        <div className="seg" role="group" aria-label="Blind mode">
+          {isAutomatic && <button aria-pressed={auto} disabled={cmd.busy} aria-busy={cmd.active(Commands.blindAuto) || undefined} data-testid="blind-auto" onClick={() => cmd.send(Commands.blindAuto)}>Auto</button>}
+          <button aria-pressed={false} disabled={cmd.busy} aria-busy={cmd.active(Commands.blindShade) || undefined} data-testid="blind-shade" onClick={() => cmd.send(Commands.blindShade)}>Shade</button>
+          {isAutomatic && <button aria-pressed={!auto} disabled={cmd.busy} aria-busy={cmd.active(Commands.blindNoAuto) || undefined} data-testid="blind-manual" onClick={() => cmd.send(Commands.blindNoAuto)}>Manual</button>}
+        </div>
+        {isAutomatic && <p className="note" style={{ marginTop: 'var(--s-1)' }}>{auto ? 'Auto follows sun and weather.' : 'Manual: the blind only moves when you say so.'}</p>}
       </div>
       <PendingNote cmd={cmd} />
     </div>

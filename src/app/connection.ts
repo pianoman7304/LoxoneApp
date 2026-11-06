@@ -259,6 +259,7 @@ class ConnectionManager {
       const r = await s.sendControl(uuid, command);
       if (r.code !== 200) { pendingStore.fail(uuid); haptic.error(); app.toast(`${control.name}: command failed (${r.code})`, 'error'); return false; }
       pendingStore.ack(uuid);
+      if (command === 'pulse') useApp.setState((st) => ({ lastPulse: { ...st.lastPulse, [uuid]: Date.now() } }));
       return true;
     } catch (e) {
       pendingStore.fail(uuid); haptic.error();

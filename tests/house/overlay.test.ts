@@ -130,25 +130,27 @@ describe('overlay: security', () => {
 describe('overlay: air (P1-5c)', () => {
   it('CO2 and humidity of the room, banded', () => {
     const o = overlays('air', { 'c3.v': 1150, 'c4.v': 47 });
-    expect(o[K]).toMatchObject({ tint: 'warn', badge: { icon: 'co2', text: '1150 ppm · 47 %', tone: 'warn' }, outline: 'neutral' });
+    expect(o[K]).toMatchObject({ tint: 'warn', badge: { icon: 'co2', text: '1150 ppm · 47 %', tone: 'warn' }, outline: 'good' });
     expect(o[K].aria).toBe('Küche, 1150 ppm CO2, stuffy; 47 percent humidity, comfortable');
-    expect(overlays('air', { 'c3.v': 600, 'c4.v': 45 })[K].tint).toBe('neutral');
+    expect(overlays('air', { 'c3.v': 600, 'c4.v': 45 })[K].tint).toBe('good'); // R4-10: fresh air is a visible green, not the no-data grey
+    expect(overlays('air', { 'c3.v': 900 })[K].tint).toBe('fine');
+    expect(new Set(['good', 'fine', 'warn', 'alert']).size).toBe(4); // four distinct CO2 steps
     expect(overlays('air', { 'c3.v': 1500 })[K].tint).toBe('alert');
     expect(overlays('air', {})[W].aria).toBe('Wohnen, no air sensor');
     // P0-5: humidity-only rooms get an OUTLINE and a badge with units, never the CO2 "fresh" fill
     const dry = overlays('air', { 'c4.v': 52 })[K];
     expect(dry.tint).toBeNull();
-    expect(dry).toMatchObject({ outline: 'neutral', badge: { icon: 'humidity', text: '52 %' } });
+    expect(dry).toMatchObject({ outline: 'good', badge: { icon: 'humidity', text: '52 %' } });
     expect(dry.aria).toBe('Küche, 52 percent humidity, comfortable, no CO2 sensor');
     expect(overlays('air', { 'c4.v': 22 })[K]).toMatchObject({ tint: null, outline: 'warn' });
     // the CO2 fill never depends on humidity
-    expect(overlays('air', { 'c3.v': 500, 'c4.v': 20 })[K].tint).toBe('neutral');
+    expect(overlays('air', { 'c3.v': 500, 'c4.v': 20 })[K].tint).toBe('good');
     // the legend separates the CO2 fill from the humidity outline
     const kinds = legendFor('air').items.map((i) => i.kind ?? 'fill');
     expect(kinds).toContain('outline');
     expect(legendFor('air').items.filter((i) => i.kind === 'heading').map((i) => i.label)).toEqual(['CO₂ fill', 'Humidity outline']);
-    expect([700, 900, 1200, 1600].map((p) => co2Band(p).tint)).toEqual(['neutral', 'band-4', 'warn', 'alert']);
-    expect([25, 35, 50, 65, 80].map((p) => humidityBand(p).tint)).toEqual(['warn', 'band-4', 'neutral', 'band-4', 'warn']);
+    expect([700, 900, 1200, 1600].map((p) => co2Band(p).tint)).toEqual(['good', 'fine', 'warn', 'alert']);
+    expect([25, 35, 50, 65, 80].map((p) => humidityBand(p).tint)).toEqual(['warn', 'band-4', 'good', 'band-4', 'warn']);
   });
 });
 

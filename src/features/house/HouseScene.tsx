@@ -191,6 +191,8 @@ export interface ChipSpec {
   short: string;
   variants: { key: 'full' | 'short' | 'name'; w: number; h: number }[];
   urgent: boolean;
+  /** alert 3 > data 2 > mapped name 1 > unmapped 0 (R4-06) */
+  priority: number;
 }
 const CHIP_H = 30;
 const NAME_FONT = "600 12px -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, sans-serif";
@@ -206,7 +208,7 @@ function chipSpec(id: string, name: string, o: RoomOverlay | undefined): ChipSpe
   const variants: ChipSpec['variants'] = badge
     ? [{ key: 'full', w: Math.ceil(pad + nameW + 8 + 18 + valW), h: CHIP_H }, { key: 'short', w: Math.ceil(pad + shortW + 8 + 18 + valW), h: CHIP_H }]
     : [{ key: 'name', w: Math.ceil(pad + nameW), h: CHIP_H }];
-  return { id, name, short, badge, unmapped: o ? !o.mapped : false, variants, urgent: !!badge && (badge.tone === 'alert' || badge.tone === 'warn') };
+  return { id, name, short, badge, unmapped: o ? !o.mapped : false, variants, urgent: !!badge && (badge.tone === 'alert' || badge.tone === 'warn'), priority: badge ? 2 : o && !o.mapped ? 0 : 1 };
 }
 
 // ------------------------------------------------------------------ props
@@ -350,11 +352,12 @@ function SceneContent(p: HouseSceneProps & {
   const fitFor = useCallback((name: 'overview' | 'street' | 'garden' | Level): Fit => {
     const viewport = { w: size.width, h: size.height };
     const base = { viewport, insets, fovDeg: FOV_DEG };
-    if (name === 'UG' || name === 'EG' || name === 'OG') return fitLevel({ ...base, bbox: levelBox[name], floorY: house.levels[name].floorY, height: 2.7, widthFraction: 0.84 });
+    const phone = size.width < 600; // <= 10 % margin on a phone (P1-3)
+    if (name === 'UG' || name === 'EG' || name === 'OG') return fitLevel({ ...base, bbox: levelBox[name], floorY: house.levels[name].floorY, height: 2.7, widthFraction: phone ? 0.94 : 0.84, elevationDeg: phone ? 68 : undefined });
     const floorY = house.levels.UG.floorY, height = house.house.max[1] - floorY;
     if (name === 'street') return fitLevel({ ...base, bbox: allBox, floorY, height, azimuthDeg: 0, elevationDeg: 20, widthFraction: 0.86 });
     if (name === 'garden') return fitLevel({ ...base, bbox: allBox, floorY, height, azimuthDeg: 180, elevationDeg: 25, widthFraction: 0.86 });
-    return fitLevel({ ...base, bbox: allBox, floorY, height, azimuthDeg: 35, elevationDeg: 32, widthFraction: 0.86 });
+    return fitLevel({ ...base, bbox: allBox, floorY, height, azimuthDeg: 35, elevationDeg: 32, widthFraction: phone ? 0.95 : 0.86 });
   }, [size, insets, levelBox, allBox, house]);
   const goTo = useCallback((name: 'overview' | 'street' | 'garden' | Level, instantly = instant) => {
     const fit = fitFor(name);
@@ -402,7 +405,16 @@ function SceneContent(p: HouseSceneProps & {
       const m = mesh.material as THREE.MeshStandardMaterial;
       const can = pickable(r);
       mesh.raycast = can ? THREE.Mesh.prototype.raycast : noRaycast;
-      if (!can) { m.opacity = 0; mesh.visible = false; continue; }
+      if (!can) {
+        // overview x-ray (P1-3): a lit or alerting room glows through the roof; everything else stays hidden. Never pickable.
+        const xo = level === 'all' ? overlays[r.id] : undefined;
+        if (xo?.tint && xo.mapped && !xo.linked) {
+          const xc = cssColor(TINT_VAR[xo.tint]);
+          m.color.copy(xc); m.emissive.copy(xc); m.emissiveIntensity = 0.7; m.opacity = 0.55; m.depthTest = false; mesh.renderOrder = 12; mesh.visible = true;
+        } else { m.opacity = 0; m.depthTest = true; mesh.renderOrder = 0; mesh.visible = false; }
+        continue;
+      }
+      m.depthTest = true; mesh.renderOrder = 0;
       const o = overlays[r.id];
       const hl = highlightId === r.id || focusId === r.id || hoverId === r.id;
       mesh.visible = true;
@@ -433,10 +445,10 @@ function SceneContent(p: HouseSceneProps & {
       // overview: one summary chip per level at the level's edge; no room chips
       for (const l of LEVELS) {
         const b = house.levels[l].box;
-        const pt = proj(b.max[0], house.levels[l].floorY + 1.3, (b.min[2] + b.max[2]) / 2);
+        const pt = proj((b.min[0] + b.max[0]) / 2, house.levels[l].floorY + 1.3, (b.min[2] + b.max[2]) / 2);
         const text = `${l} · ${p.summaries[l]}`;
         const wpx = Math.ceil(24 + measureText(text, NAME_FONT));
-        if (!pt.behind) cands.push({ id: `level:${l}`, x: w - wpx / 2 - 8, y: pt.y, area: 1e6, variants: [{ key: 'level', w: wpx, h: CHIP_H }] });
+        if (!pt.behind) cands.push({ id: `level:${l}`, x: pt.x, y: pt.y, area: 1e6, variants: [{ key: 'level', w: wpx, h: CHIP_H }] });
       }
     } else {
       for (const r of rooms) {
@@ -446,7 +458,7 @@ function SceneContent(p: HouseSceneProps & {
         const c = proj(r.centroid[0], r.floorY + 0.1, r.centroid[2]);
         const corners = r.polygon.map(([x, z]) => proj(x, r.floorY + 0.05, z));
         if (c.behind || corners.some((q) => q.behind)) continue;
-        cands.push({ id: r.id, x: c.x, y: c.y, area: screenArea(corners), variants: spec.variants, urgent: spec.urgent });
+        cands.push({ id: r.id, x: c.x, y: c.y, area: screenArea(corners), variants: spec.variants, urgent: spec.urgent, priority: spec.priority });
       }
     }
     const placed = layoutLabels(cands, { w, h });

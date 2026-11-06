@@ -1,3 +1,4 @@
+import { fmtTime } from '../lib/format/locale';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useApp } from '../app/appStore';
@@ -104,17 +105,32 @@ function DeviceView({ control }: { control: LoxControl }) {
   const room = model.roomName(control) ? displayRoomName(model.roomName(control)) : undefined;
   const isSensor = sum.sensor !== undefined || control.type === 'Meter';
   const expert = settings.expertDetails;
+  const pulsedAt = useApp((st) => st.lastPulse[control.uuidAction]);
 
   // the back link already names the room, so the header does not repeat it (P1-10)
   return (
-    <div ref={top}>
+    <div ref={top} className="device-page">
       <PageHead title={control.name} back={{ to: control.room ? `/rooms/${control.room}` : '/rooms', label: room ?? 'Back' }} />
+      <div className="device-layout">
+      <div className="device-main">
       <div className="hero">
-        <div className="value" data-testid="detail-value">{sum.primary}</div>
-        {sum.secondary && <div className="sub">{sum.secondary}</div>}
+        {control.type === 'Pushbutton' ? (
+          // a pushbutton has no state: the hero says what it is and when this app last pushed it, not the verb "Push"
+          <>
+            <div className="value" data-testid="detail-value">{pulsedAt ? 'Pushed' : 'Ready'}</div>
+            <div className="sub" data-testid="last-pulse">{pulsedAt ? `Last pushed ${fmtTime(Math.floor(pulsedAt / 1000))}` : 'Not pushed from this app yet'}</div>
+          </>
+        ) : (
+          <>
+            <div className="value" data-testid="detail-value">{sum.primary}</div>
+            {sum.secondary && <div className="sub">{sum.secondary}</div>}
+          </>
+        )}
       </div>
       <Controls control={control} />
       {control.isSecured && <p className="note" style={{ marginTop: 'var(--s-2)' }} data-testid="secured-note"><Icon name="lock" size={14} /> Protected by the visualization password.</p>}
+      </div>
+      <div className="device-side">
       {charts.length > 0 && (
         <section className="section" style={{ marginTop: 'var(--s-4)' }}>
           <div className="toolbar"><h2 style={{ fontSize: 'var(--fs-lg)' }}>History</h2><RangeSelector value={range} onChange={setRange} /></div>
@@ -155,6 +171,8 @@ function DeviceView({ control }: { control: LoxControl }) {
         </div>
       </div>
       {expert && <StatesTable control={control} />}
+      </div>
+      </div>
     </div>
   );
 }

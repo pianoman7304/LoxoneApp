@@ -65,7 +65,7 @@ export function ThermostatPanel({ control, cmd }: { control: LoxControl; cmd: Co
         </p>
       </div>
       <div className="panel" data-testid="irc-modes">
-        <h3>Mode</h3>
+        <h3>Mode<span className="sr-only" data-testid="irc-mode">{v.modeLabel}</span></h3>
         {timer && (
           <div className="timer-row" data-testid="irc-timer">
             <span><b>{timer.label}</b>{timer.endUnix ? <> until <span className="num" data-testid="irc-until">{timeFmt(timer.endUnix, tz)}</span> <span className="meta">(in {formatRemaining(timer.endUnix - nowUnix)})</span></> : ' until the next schedule change'}</span>
@@ -83,9 +83,7 @@ export function ThermostatPanel({ control, cmd }: { control: LoxControl; cmd: Co
             {durations.map((d) => <button key={d.key} aria-pressed={dur === d.key} onClick={() => setDur(d.key)} data-testid={`irc-dur-${d.key}`}>{d.label}</button>)}
           </div>
         </div>
-        <dl className="kv" style={{ marginTop: 'var(--s-3)' }}>
-          <dt>Active mode</dt><dd data-testid="irc-mode">{v.modeLabel}</dd>
-          <dt>Current target</dt><dd>{fmt(v.target)}</dd>
+        <dl className="kv" style={{ marginTop: 'var(--s-3)' }} hidden={!v.prepare && !v.openWindow}>
           {v.prepare && <><dt>Status</dt><dd data-testid="irc-prepare">{v.prepare === 'heating' ? 'Heating up' : 'Cooling down'}</dd></>}
           {v.openWindow && <><dt>Window</dt><dd>Open: heating paused</dd></>}
         </dl>

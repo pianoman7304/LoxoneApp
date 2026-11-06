@@ -70,6 +70,8 @@ export interface AppState {
   stale: boolean;
   /** state values are known (a cached snapshot or the first live frame): before that nothing may show a default as a fact (P0-6) */
   statesReady: boolean;
+  /** control uuid -> Unix ms of the last pulse this app sent (pushbutton hero: "Last pushed 19:42"); not persisted */
+  lastPulse: Record<string, number>;
   snapshotAt: number | null;
   settings: Settings;
   bridge: BridgeDefaults | null;
@@ -92,6 +94,7 @@ export const useApp = create<AppState>((set, get) => ({
   conn: { phase: 'idle' },
   stale: false,
   statesReady: false,
+  lastPulse: {},
   snapshotAt: null,
   settings: load<Settings>('lox.settings.v1', defaultSettings),
   bridge: null,

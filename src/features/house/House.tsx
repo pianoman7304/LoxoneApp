@@ -287,7 +287,7 @@ export function House() {
               ctlRef={sceneCtl} insets={{ top: 8, bottom: legendH + 10, left: 0, right: 0 }} summaries={summaries} />
           </Suspense>
         ) : (
-          <FloorPlan2D {...planProps} rooms={modelRooms} level={level} onPickLevel={(l) => setLevel(l)} zoomRef={zoomRef} onZoomed={setZoomed} onReady={(p) => { projectRef.current = p; }} />
+          <FloorPlan2D {...planProps} rooms={modelRooms} level={level} summaries={summaries} onPickLevel={(l) => setLevel(l)} zoomRef={zoomRef} onZoomed={setZoomed} onReady={(p) => { projectRef.current = p; }} />
         )}
         {modelRooms && zoomed && renderer === '2d' && touch && <button className="reset-view" onClick={() => zoomRef.current?.reset()}>Reset view</button>}
         {modelRooms && <OverlayLegend mode={mode} legendRef={legendRef} />}

@@ -19,7 +19,7 @@ export const HOUSE_MODES: { id: HouseMode; label: string }[] = [
 ];
 
 /** Semantic tint tokens; the renderers map them to CSS variables (2D) or hex (3D). */
-export type TintToken = 'on' | 'cold' | 'warm' | 'neutral' | 'band-1' | 'band-2' | 'band-3' | 'band-4' | 'band-5' | 'shade' | 'warn' | 'alert';
+export type TintToken = 'good' | 'fine' | 'on' | 'cold' | 'warm' | 'neutral' | 'band-1' | 'band-2' | 'band-3' | 'band-4' | 'band-5' | 'shade' | 'warn' | 'alert';
 
 export type BadgeIcon = 'bulb' | 'thermostat' | 'flame' | 'snow' | 'blinds' | 'window' | 'shield' | 'lock' | 'motion' | 'co2' | 'humidity';
 export interface Badge { icon: BadgeIcon; text: string; tone: 'neutral' | 'on' | 'warn' | 'alert' | 'moving' | 'cold' | 'warm'; /** little "A" dot for automatic blinds */ auto?: boolean }
@@ -117,12 +117,12 @@ function climate(r: StateReader, ctrls: LoxControl[], name: string): RoomOverlay
 
 /** CO2 bands (ppm): < 800 fresh, 800-1000 fine, 1000-1400 stuffy, > 1400 poor */
 export function co2Band(ppm: number): { tint: TintToken; word: string; tone: Badge['tone'] } {
-  return ppm < 800 ? { tint: 'neutral', word: 'fresh', tone: 'neutral' } : ppm < 1000 ? { tint: 'band-4', word: 'fine', tone: 'neutral' } : ppm < 1400 ? { tint: 'warn', word: 'stuffy', tone: 'warn' } : { tint: 'alert', word: 'poor', tone: 'alert' };
+  return ppm < 800 ? { tint: 'good', word: 'fresh', tone: 'neutral' } : ppm < 1000 ? { tint: 'fine', word: 'fine', tone: 'neutral' } : ppm < 1400 ? { tint: 'warn', word: 'stuffy', tone: 'warn' } : { tint: 'alert', word: 'poor', tone: 'alert' };
 }
 
 /** humidity: 40-60 % comfortable, 30-40 / 60-70 acceptable, otherwise too dry or too humid */
 export function humidityBand(pct: number): { tint: TintToken; word: string; tone: Badge['tone'] } {
-  return pct >= 40 && pct <= 60 ? { tint: 'neutral', word: 'comfortable', tone: 'neutral' } : pct >= 30 && pct <= 70 ? { tint: 'band-4', word: pct < 40 ? 'a bit dry' : 'a bit humid', tone: 'neutral' } : { tint: 'warn', word: pct < 30 ? 'too dry' : 'too humid', tone: 'warn' };
+  return pct >= 40 && pct <= 60 ? { tint: 'good', word: 'comfortable', tone: 'neutral' } : pct >= 30 && pct <= 70 ? { tint: 'band-4', word: pct < 40 ? 'a bit dry' : 'a bit humid', tone: 'neutral' } : { tint: 'warn', word: pct < 30 ? 'too dry' : 'too humid', tone: 'warn' };
 }
 
 function air(r: StateReader, ctrls: LoxControl[], name: string): RoomOverlay {
@@ -147,10 +147,10 @@ function air(r: StateReader, ctrls: LoxControl[], name: string): RoomOverlay {
   const c = co2 !== undefined ? co2Band(co2) : null, h = hum !== undefined ? humidityBand(hum) : null;
   const said = [co2 !== undefined ? `${Math.round(co2)} ppm CO2, ${c!.word}` : '', hum !== undefined ? `${Math.round(hum)} percent humidity, ${h!.word}${co2 === undefined ? ', no CO2 sensor' : ''}` : ''].filter(Boolean).join('; ');
   // the FILL is CO2 only. Humidity is an outline (and part of the badge), never a fill colour.
-  const outline: TintToken | null = h ? (h.tone === 'warn' ? 'warn' : 'neutral') : null;
+  const outline: TintToken | null = h ? (h.tone === 'warn' ? 'warn' : h.tint === 'good' ? 'good' : 'neutral') : null;
   const badge: Badge = { icon: co2 !== undefined ? 'co2' : 'humidity', text: parts.join(' · '), tone: c ? c.tone : h!.tone };
   if (!c) return { ...base, tint: null, intensity: 0, outline, value: hum, badge, aria: `${name}, ${said}` };
-  return { ...base, tint: c.tint, intensity: c.tint === 'neutral' ? 0.25 : 0.55, outline, value: co2, badge, aria: `${name}, ${said}` };
+  return { ...base, tint: c.tint, intensity: c.tint === 'good' ? 0.45 : 0.55, outline, value: co2, badge, aria: `${name}, ${said}` };
 }
 
 function shading(r: StateReader, ctrls: LoxControl[], name: string): RoomOverlay {
@@ -225,9 +225,9 @@ export function legendFor(mode: HouseMode): { title: string; note?: string; item
       title: 'Air', note: 'Fill = CO₂ in ppm. Outline = humidity in % (rooms without a CO₂ sensor have no fill).',
       items: [
         { token: 'none', kind: 'heading', label: 'CO₂ fill' },
-        { token: 'neutral', label: '< 800 fresh' }, { token: 'band-4', label: '800–1000 fine' }, { token: 'warn', label: '1000–1400 stuffy' }, { token: 'alert', label: '> 1400 poor' },
+        { token: 'good', label: '< 800 fresh' }, { token: 'fine', label: '800–1000 fine' }, { token: 'warn', label: '1000–1400 stuffy' }, { token: 'alert', label: '> 1400 poor' },
         { token: 'none', kind: 'heading', label: 'Humidity outline' },
-        { token: 'neutral', kind: 'outline', label: '30–70 % ok' }, { token: 'warn', kind: 'outline', label: 'too dry / humid' },
+        { token: 'good', kind: 'outline', label: '40–60 % comfortable' }, { token: 'warn', kind: 'outline', label: 'too dry / humid' },
       ],
     };
     case 'shading': return { title: 'Blinds', items: [{ token: 'shade', label: 'Closed (darker = more)' }, { token: 'none', label: 'Open' }] };

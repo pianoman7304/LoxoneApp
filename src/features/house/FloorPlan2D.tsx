@@ -250,7 +250,7 @@ export function LevelPlan({ level, rooms, overlays, label, highlightId, focusId,
 
   return (
     <div className="plan-wrap" data-level={level} data-overview={overview ? 'true' : undefined}>
-      {title && <div className="plan-title">{title}</div>}
+      {title && <div className="plan-title" data-testid="plan-title"><span>{title}</span>{overview && <span className="plan-open" aria-hidden="true">Open ›</span>}</div>}
       <svg
         ref={svgRef} className="plan" viewBox={`${pz.vb.x} ${pz.vb.y} ${pz.vb.w} ${pz.vb.h}`} role="group" aria-label={`Floor plan ${level}`}
         style={{ touchAction: pz.z > 1.001 ? 'none' : 'pan-y', aspectRatio: `${base.w} / ${base.h}` }}
@@ -311,14 +311,23 @@ export function LevelPlan({ level, rooms, overlays, label, highlightId, focusId,
           })}
         </g>
       </svg>
-      {!overview && (
-        <ul className="plan-chips" aria-label={`Rooms of ${level}`} data-testid="plan-chips">
-          {ordered.filter((r) => !!overlays[r.id]).sort((a, b) => label(a.id).localeCompare(label(b.id), 'de')).map((r) => {
-            const o = overlays[r.id];
-            return <li key={r.id}><button className="plan-chip" data-room-chip={r.id} data-mapped={o.mapped ? 'true' : 'false'} onClick={() => onOpen(r.id)} aria-label={o.aria}><span className="nm" lang="de">{label(r.id)}</span>{o.badge && <span className="chip" data-tone={o.badge.tone === 'neutral' ? undefined : o.badge.tone === 'moving' ? undefined : o.badge.tone}>{o.badge.text}</span>}</button></li>;
-          })}
-        </ul>
-      )}
+      {!overview && (() => {
+        // R4-09: only the rooms the plan does not name (dropped labels, tiny rooms), one row, under the plan; the chip carries the SAME name the plan shows
+        const unnamed = ordered.filter((r) => !!overlays[r.id] && !fits.get(r.id)).sort((a, b) => label(a.id).localeCompare(label(b.id), 'de'));
+        if (!unnamed.length) return null;
+        return (
+          <>
+            <div className="plan-chips-title" data-testid="plan-chips-title">Small rooms</div>
+            <ul className="plan-chips" aria-label={`Small rooms of ${level}`} data-testid="plan-chips">
+              {unnamed.map((r) => {
+                const o = overlays[r.id];
+                const f = fits.get(r.id);
+                return <li key={r.id}><button className="plan-chip" data-room-chip={r.id} data-mapped={o.mapped ? 'true' : 'false'} onClick={() => onOpen(r.id)} aria-label={o.aria}><span className="nm" lang="de">{f?.short ? f.lines.join(' ') : label(r.id)}</span>{o.badge && <span className="chip" data-tone={o.badge.tone === 'neutral' ? undefined : o.badge.tone === 'moving' ? undefined : o.badge.tone}>{o.badge.text}</span>}</button></li>;
+              })}
+            </ul>
+          </>
+        );
+      })()}
       {callout && <div className="plan-callout" role="status" style={{ left: callout.x, top: callout.y }} data-testid="plan-callout">{callout.text}</div>}
     </div>
   );
@@ -329,6 +338,8 @@ export function LevelPlan({ level, rooms, overlays, label, highlightId, focusId,
 export interface FloorPlan2DProps extends Omit<LevelPlanProps, 'level' | 'rooms' | 'title' | 'overview'> {
   rooms: ModelRoom[];
   level: 'all' | Level;
+  /** "All": the per-level count shown in each level's header ("EG · 2 lights on") */
+  summaries?: Record<Level, string>;
   /** publishes the projection helper for tests */
   onReady?(project: (roomId: string) => { x: number; y: number } | null): void;
 }
@@ -337,7 +348,7 @@ export interface FloorPlan2DProps extends Omit<LevelPlanProps, 'level' | 'rooms'
  * The phone default and the loading state of the 3D scene: a plan built from rooms.json polygons, with the
  * wall outlines taken from floorplan_{L}.svg. "All" shows the levels stacked as an overview (a tap opens that level).
  */
-export function FloorPlan2D({ rooms, level, onReady, ...rest }: FloorPlan2DProps) {
+export function FloorPlan2D({ rooms, level, onReady, summaries, ...rest }: FloorPlan2DProps) {
   const host = useRef<HTMLDivElement>(null);
   const levels: Level[] = level === 'all' ? ['OG', 'EG', 'UG'] : [level];
   const project = useCallback((id: string) => {
@@ -353,7 +364,7 @@ export function FloorPlan2D({ rooms, level, onReady, ...rest }: FloorPlan2DProps
   useEffect(() => { onReady?.(project); }, [onReady, project]);
   return (
     <div className="plan-stack" ref={host} data-testid="floor-plan-2d" data-level={level} data-overview={level === 'all' ? 'true' : undefined}>
-      {levels.map((l) => <LevelPlan key={l} level={l} rooms={rooms.filter((r) => r.level === l)} overview={level === 'all'} title={level === 'all' ? `${l} · ${{ UG: 'Basement', EG: 'Ground floor', OG: 'Upper floor' }[l]}` : undefined} {...rest} />)}
+      {levels.map((l) => <LevelPlan key={l} level={l} rooms={rooms.filter((r) => r.level === l)} overview={level === 'all'} title={level === 'all' ? `${l} · ${{ UG: 'Basement', EG: 'Ground floor', OG: 'Upper floor' }[l]}${summaries?.[l] ? ` · ${summaries[l]}` : ''}` : undefined} {...rest} />)}
     </div>
   );
 }

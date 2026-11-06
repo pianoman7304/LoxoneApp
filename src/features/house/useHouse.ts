@@ -10,7 +10,7 @@ import { displayRoomName } from '../../lib/house/names';
 import type { Level, ModelRoom } from '../../lib/house/rooms';
 
 export const TINT_VAR: Record<string, string> = {
-  on: '--tint-on', cold: '--tint-cold', warm: '--tint-warm', neutral: '--tint-neutral', 'band-1': '--tint-band-1', 'band-2': '--tint-band-2', 'band-3': '--tint-band-3',
+  good: '--tint-good', fine: '--tint-fine', on: '--tint-on', cold: '--tint-cold', warm: '--tint-warm', neutral: '--tint-neutral', 'band-1': '--tint-band-1', 'band-2': '--tint-band-2', 'band-3': '--tint-band-3',
   'band-4': '--tint-band-4', 'band-5': '--tint-band-5', shade: '--tint-shade', warn: '--tint-warn', alert: '--tint-alert',
 };
 

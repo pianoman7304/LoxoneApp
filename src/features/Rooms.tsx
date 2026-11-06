@@ -28,8 +28,8 @@ function RoomRow({ uuid, name, count }: { uuid: string; name: string; count: num
   return (
     <Link to={`/rooms/${uuid}`} className="row room-row" data-testid="room-row">
       <span className="grow"><span className="title" lang="de">{displayRoomName(name)}</span><br /><span className="meta">{count} {count === 1 ? 'device' : 'devices'}</span></span>
-      <Icon name="chevron" size={18} />
       <SummaryChips s={s} />
+      <Icon name="chevron" size={18} />
     </Link>
   );
 }
@@ -95,7 +95,7 @@ export function RoomPage() {
       {groups.map((g) => (
         <section className="section" key={g.name} style={{ marginTop: 'var(--s-5)' }}>
           <header><h2>{g.name}</h2></header>
-          <div className="grid">{g.items.map((c) => <DeviceCard key={c.uuidAction} control={c} />)}</div>
+          <div className="grid wide">{g.items.map((c) => <DeviceCard key={c.uuidAction} control={c} />)}</div>
         </section>
       ))}
       {groups.length === 0 && <div className="empty"><h3>No devices</h3><p>Nothing is assigned to this room.</p></div>}

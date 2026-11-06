@@ -14,6 +14,8 @@ export interface LabelCandidate {
   variants: { key: string; w: number; h: number }[];
   /** something needs attention: wins over size */
   urgent?: boolean;
+  /** P1-3: 3 alert, 2 data (a badge), 1 mapped name only, 0 unmapped. Higher wins an overlap before size is compared; unmapped chips disappear first. */
+  priority?: number;
 }
 
 export interface Placed { id: string; key: string; x: number; y: number; w: number; h: number }
@@ -24,10 +26,12 @@ const GAP = 3;
 const hit = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
   Math.abs(a.x - b.x) * 2 < a.w + b.w + GAP && Math.abs(a.y - b.y) * 2 < a.h + b.h + GAP;
 
+const rank = (i: LabelCandidate): number => (i.priority ?? 1) + (i.urgent ? 3 : 0);
+
 export function layoutLabels(items: LabelCandidate[], viewport: { w: number; h: number }, opts: { minArea?: number } = {}): Placed[] {
   const min = opts.minArea ?? MIN_LABEL_AREA_PX2;
   const placed: Placed[] = [];
-  const order = [...items].filter((i) => i.area >= min).sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent) || b.area - a.area || a.id.localeCompare(b.id));
+  const order = [...items].filter((i) => i.area >= min).sort((a, b) => rank(b) - rank(a) || b.area - a.area || a.id.localeCompare(b.id));
   for (const it of order) {
     for (const v of it.variants) {
       // keep the chip inside the canvas

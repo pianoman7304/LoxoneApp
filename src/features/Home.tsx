@@ -17,9 +17,10 @@ import { displayRoomName } from '../lib/house/names';
 import { houseAlerts } from '../lib/loxone/summary';
 import type { LoxControl, StructureModel } from '../lib/loxone/structure';
 
-function Chip({ icon, label, value, tone, to }: { icon: UiIcon; label: string; value: string; tone?: string; to?: string }) {
-  const inner = <><Icon name={icon} /><span className="st-text"><span className="lbl">{label}</span><b>{value}</b></span></>;
-  return to ? <Link to={to} className="status-chip" data-tone={tone}>{inner}</Link> : <div className="status-chip" data-tone={tone}>{inner}</div>;
+function Chip({ icon, label, value, tone, to, stale }: { icon: UiIcon; label: string; value: string; tone?: string; to?: string; stale?: boolean }) {
+  // offline (P1-6): the tile is dimmed and carries a clock glyph: it shows the last known value, not a live one
+  const inner = <><Icon name={icon} /><span className="st-text"><span className="lbl">{label}{stale && <Icon name="clock" size={12} />}</span><b>{value}</b></span></>;
+  return to ? <Link to={to} className="status-chip" data-tone={stale ? undefined : tone} data-stale={stale ? 'true' : undefined}>{inner}</Link> : <div className="status-chip" data-tone={stale ? undefined : tone} data-stale={stale ? 'true' : undefined}>{inner}</div>;
 }
 
 function StatusStrip({ model }: { model: StructureModel }) {
@@ -39,19 +40,22 @@ function StatusStrip({ model }: { model: StructureModel }) {
     return { lights, windows, gates, outside, alarm, power, lightsUnknown, windowsUnknown };
   });
   const ready = useStatesReady();
+  const stale = useApp((x) => x.stale);
+  const phase = useApp((x) => x.conn.phase);
+  const offline = ready && (stale || !(phase === 'connected' || phase === 'degraded'));
   if (!ready) return (
     <div className="status-strip" data-testid="status-strip" data-ready="false">
       <Chip icon="shield" label="Alarm" value="–" /><Chip icon="bulb" label="Lights" value="–" /><Chip icon="window" label="Windows" value="–" />
     </div>
   );
   return (
-    <div className="status-strip" data-testid="status-strip">
-      {st.outside && <Chip icon="temp" label="Outside" value={st.outside} />}
-      {st.alarm && <Chip icon="shield" label="Alarm" value={st.alarm.text} tone={st.alarm.tone} />}
-      <Chip icon="bulb" label="Lights" value={st.lightsUnknown ? '–' : st.lights ? `${st.lights} on` : 'all off'} tone={!st.lightsUnknown && st.lights ? 'on' : undefined} to="/rooms" />
-      <Chip icon="window" label="Windows" value={st.windowsUnknown ? '–' : st.windows ? `${st.windows} open` : 'closed'} tone={!st.windowsUnknown && st.windows ? 'warn' : undefined} />
-      {st.gates > 0 && <Chip icon="gate" label="Gate" value="open" tone="warn" />}
-      {st.power && <Chip icon="bolt" label="Power" value={st.power} to="/insights" />}
+    <div className="status-strip" data-testid="status-strip" data-stale={offline ? 'true' : undefined}>
+      {st.outside && <Chip icon="temp" label="Outside" value={st.outside} stale={offline} />}
+      {st.alarm && <Chip icon="shield" label="Alarm" value={st.alarm.text} tone={st.alarm.tone} stale={offline} />}
+      <Chip icon="bulb" label="Lights" value={st.lightsUnknown ? '–' : st.lights ? `${st.lights} on` : 'all off'} tone={!st.lightsUnknown && st.lights ? 'on' : undefined} to="/rooms" stale={offline} />
+      <Chip icon="window" label="Windows" value={st.windowsUnknown ? '–' : st.windows ? `${st.windows} open` : 'closed'} tone={!st.windowsUnknown && st.windows ? 'warn' : undefined} stale={offline} />
+      {st.gates > 0 && <Chip icon="gate" label="Gate" value="open" tone="warn" stale={offline} />}
+      {st.power && <Chip icon="bolt" label="Power" value={st.power} to="/insights" stale={offline} />}
     </div>
   );
 }
@@ -70,6 +74,7 @@ function Alerts({ model }: { model: StructureModel }) {
 }
 
 function MoodRow({ model, lights }: { model: StructureModel; lights: LoxControl[] }) {
+  const staleNow = useApp((x) => x.stale || !(x.conn.phase === 'connected' || x.conn.phase === 'degraded'));
   const items = useDerived(lights, (r) => lights.flatMap((c) => {
     // the controller's own favourite moods, in its order (never the "all off / all on" system moods); the first three when it has none
     const all = moodsOf(c, r).filter((m) => m.id !== MOOD_ALL_OFF && m.id !== MOOD_ALL_ON);
@@ -83,7 +88,7 @@ function MoodRow({ model, lights }: { model: StructureModel; lights: LoxControl[
       <header><h2>Scenes</h2></header>
       <div className="chips-scroll" data-testid="moods">
         {items.map(({ c, m, active }) => (
-          <button key={`${c.uuidAction}-${m.id}`} className="pill-btn" aria-pressed={active} onClick={() => void connection.send(c, `changeTo/${m.id}`)}>
+          <button key={`${c.uuidAction}-${m.id}`} className="pill-btn" aria-pressed={active && !staleNow} onClick={() => void connection.send(c, `changeTo/${m.id}`)}>
             {model.roomLabel(c)} · {m.name}
           </button>
         ))}

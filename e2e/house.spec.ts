@@ -299,9 +299,16 @@ test.describe('phone layout, labels and picking (P0-6, P1-3, P1-5)', () => {
     expect(chips.y).toBeGreaterThanOrEqual(plan.y + plan.height - 2);
     expect(plan.y - stage.y).toBeLessThan(60); // anchored at the top, no void above
     await expect(page.locator('[data-room-chip]').first()).toBeVisible();
-    // a chip opens its room like a tap on the plan
-    await page.locator('[data-room-chip="Room_EG_wohnen"]').click();
-    await expect(page).toHaveURL(/\/rooms\//, { timeout: 5000 });
+    // P1-4 (R4-09): the chips list only the rooms the plan does NOT name ("Small rooms"), in one scrolling row; none repeats a plan label
+    await expect(page.getByTestId('plan-chips-title')).toHaveText('Small rooms');
+    const chipIds = await page.locator('[data-room-chip]').evaluateAll((els) => els.map((e) => e.getAttribute('data-room-chip')!));
+    for (const id of chipIds) await expect(page.locator(`[data-testid="plan-EG"] [data-label="${id}"]`)).toHaveCount(0);
+    await expect(page.locator('[data-room-chip="Room_EG_wohnen"]')).toHaveCount(0);
+    const rows = await page.getByTestId('plan-chips').evaluate((el) => ({ wraps: getComputedStyle(el).flexWrap, ox: getComputedStyle(el).overflowX }));
+    expect(rows).toEqual({ wraps: 'nowrap', ox: 'auto' });
+    // a chip opens its room like a tap on the plan (a linked room opens its page, an unlinked one asks to link it)
+    await page.locator('[data-room-chip]').first().click();
+    await expect.poll(async () => (await page.getByTestId('link-sheet').count()) > 0 || /\/rooms\//.test(page.url()), { timeout: 5000 }).toBe(true);
   });
 
   test('a small room shows a callout with its full name before opening; a large room opens at once', async ({ page }) => {

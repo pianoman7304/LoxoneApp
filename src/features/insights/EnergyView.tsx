@@ -25,11 +25,14 @@ function useResults(descs: SeriesDescriptor[], range: RangeKey): (SeriesResult |
   return res;
 }
 
+/** the Miniserver's German state names, in the UI's language (R4-14): "Leistung" is Power, "Produktion" Production */
+const enLabel = (l: string): string => (/^leistung$/i.test(l) ? 'Power' : /^(produktion|erzeugung)$/i.test(l) ? 'Production' : /^verbrauch$/i.test(l) ? 'Consumption' : l);
+
 const series = (r: (SeriesResult | null)[]) => sumSeries(r.flatMap((x) => (x ? [x.series] : [])));
 const kwh = (v: number) => formatValue(v, kwhFormat(v)).text;
 
-function Tile({ label, value, sub, testId, tone }: { label: string; value: string; sub?: string; testId: string; tone?: 'pv' | 'cons' | 'grid' }) {
-  return <div className="energy-tile" data-tone={tone} data-testid={testId}><span className="lbl">{label}</span><b className="num">{value}</b>{sub && <span className="sub">{sub}</span>}</div>;
+function Tile({ group, label, value, sub, testId, tone }: { group: string; label: string; value: string; sub?: string; testId: string; tone?: 'pv' | 'cons' | 'grid' }) {
+  return <div className="energy-tile" data-tone={tone} data-testid={testId}><span className="grp">{group}</span><span className="lbl">{label}</span><b className="num">{value}</b>{sub && <span className="sub">{sub}</span>}</div>;
 }
 
 /**
@@ -56,31 +59,34 @@ export function EnergyView({ range }: { range: RangeKey }) {
   const fmt = kwhFormat(maxV);
   const lines = useMemo<ChartLine[]>(() => {
     const out: ChartLine[] = [];
-    if (cR.t.length) out.push({ series: { t: cR.t, v: cR.v, bars: true }, label: 'Consumption', color: 'energy-cons', gapSec: 86400 * 400 });
-    if (pR.t.length) out.push({ series: { t: pR.t, v: pR.v }, label: 'Production', color: 'energy-pv', gapSec: 86400 * 400, hold: false });
+    if (cR.t.length) out.push({ series: { t: cR.t, v: cR.v, bars: true, open }, label: 'Consumption', color: 'energy-cons', gapSec: 86400 * 400 });
+    if (pR.t.length) out.push({ series: { t: pR.t, v: pR.v, bars: true, open }, label: 'Production', color: 'energy-pv', gapSec: 86400 * 400, hold: false });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cR.t.join(), cR.v.join(), pR.t.join(), pR.v.join()]);
+  }, [cR.t.join(), cR.v.join(), pR.t.join(), pR.v.join(), open]);
+  // the x window is whole buckets: from the first bucket to the last one (no clipped sliver at the left, no empty slot at the right)
+  const bucketTimes = [...cR.t, ...pR.t];
+  const span = bucketTimes.length ? { from: Math.min(...bucketTimes), to: Math.max(...bucketTimes) } : null;
 
   if (!meters.consumption.length && !meters.production.length && !meters.power.length) return <div className="empty"><h3>No energy meters</h3><p>Meters with statistics show up here automatically.</p></div>;
   return (
     <div data-testid="energy">
       <div className="energy-tiles">
-        <Tile testId="energy-today" label="Today, so far" tone="cons" value={kwh(todayCons)} sub={meters.production.length ? `${kwh(todayProd)} produced` : undefined} />
-        <Tile testId="energy-month" label="This month, so far" tone="cons" value={kwh(monthCons)} sub={meters.production.length ? `${kwh(monthProd)} produced` : undefined} />
-        {meters.production.length > 0 && <Tile testId="energy-self" label="Self-sufficiency" tone="pv" value={self === null ? '–' : `about ${Math.round(self * 100)} %`} sub={open ? 'in the selected range, incl. the running period' : 'in the selected range'} />}
+        <Tile testId="energy-today" group="Today" label="Consumed so far" tone="cons" value={kwh(todayCons)} sub={meters.production.length ? `${kwh(todayProd)} produced` : undefined} />
+        <Tile testId="energy-month" group="This month" label="Consumed so far" tone="cons" value={kwh(monthCons)} sub={meters.production.length ? `${kwh(monthProd)} produced` : undefined} />
+        {meters.production.length > 0 && <Tile testId="energy-self" group={`Range ${range}`} label="Self-sufficiency" tone="pv" value={self === null ? '–' : `about ${Math.round(self * 100)} %`} sub={open ? 'in the selected range, incl. the running period' : 'in the selected range'} />}
       </div>
       <div className="chart-card" data-testid="energy-chart" data-open={open ? 'true' : undefined}>
         <header>
           <div><span className="t">Production and consumption</span><div className="s">kWh per {range === '1H' || range === '24H' || range === '7D' ? 'hour' : 'day'}{open ? ` · latest bar is partial (so far, ${fmtTime(now)})` : ''}</div></div>
         </header>
         <div className="legend-chips"><span><span className="lg-line" style={{ background: 'var(--energy-cons)' }} />Consumption</span>{meters.production.length > 0 && <span><span className="lg-line" style={{ background: 'var(--energy-pv)' }} />Production</span>}</div>
-        {lines.length && first ? <Chart lines={lines} range={{ from: first.from, to: first.to }} format={fmt} height={220} label="Production and consumption" /> : <div className="chart-empty" style={{ height: 220 }}>Loading…</div>}
+        {lines.length && first && span ? <Chart lines={lines} range={span} format={fmt} height={220} label="Production and consumption" /> : <div className="chart-empty" style={{ height: 220 }}>Loading…</div>}
         {open && <p className="chart-summary" data-testid="energy-sofar">The last bar is the running period: so far {kwh(cR.v[cR.v.length - 1] ?? 0)} consumed.</p>}
       </div>
       <h2 className="energy-h">Power now</h2>
       <div className="chart-grid">
-        {meters.power.map((d, i) => <ChartCard key={d.key} desc={d} range={range} title={`${d.controlName}`} subtitle={d.label} link={`/device/${d.controlUuid}`} colorVar={/photovolt|solar|pv/i.test(d.controlName) ? 'energy-pv' : 'energy-cons'} colorIndex={i} />)}
+        {meters.power.map((d, i) => <ChartCard key={d.key} desc={d} range={range} title={`${d.controlName}`} subtitle={enLabel(d.label)} link={`/device/${d.controlUuid}`} colorVar={/photovolt|solar|pv/i.test(d.controlName) ? 'energy-pv' : 'energy-cons'} colorIndex={i} />)}
       </div>
     </div>
   );

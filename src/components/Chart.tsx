@@ -52,13 +52,14 @@ export function Chart({ lines, range, format, height = 180, onScrub, label, yRan
     const axis = css('--chart-axis');
     const stroke = lineCol[0];
     const bars = !!primary.bars;
+    const sideBySide = bars && lines.some((l, i) => i > 0 && l.series.bars); // consumption left, production right of each tick (P1-8)
     const stepSec = bars && primary.t.length > 1 ? primary.t[1] - primary.t[0] : 0;
     const digital = !!primary.digital;
     const xr = xRangeOf(range, bars, stepSec);
     // the last point of a running bucket ("today so far") is an open marker drawn in the draw hook, not a filled dot; reference lines get no dots
     const openLast = !!primary.open && !bars;
     const iso = (i: number) => {
-      if ((bars && i === 0) || lines[i].dashed) return [];
+      if ((bars && (i === 0 || lines[i].series.bars)) || lines[i].dashed) return [];
       const pts = markedPoints(model.data[i + 1] as (number | null)[]);
       return i === 0 && openLast ? pts.filter((k) => k !== lastValueIndex(model.data[1] as (number | null)[])) : pts;
     };
@@ -92,8 +93,8 @@ export function Chart({ lines, range, format, height = 180, onScrub, label, yRan
             stroke: colour,
             width: l.dashed ? 1.5 : 2,
             dash: l.dashed ? [6, 4] : undefined,
-            fill: i === 0 && bars ? colour : undefined,
-            paths: i === 0 && bars ? uPlot.paths.bars!({ size: [0.7, 40], radius: 0.15 }) : stepped(l, i) ? uPlot.paths.stepped!({ align: 1 }) : uPlot.paths.linear!(),
+            fill: l.series.bars && (i === 0 || sideBySide) ? colour : undefined,
+            paths: l.series.bars && (i === 0 || sideBySide) ? uPlot.paths.bars!({ size: [sideBySide ? 0.4 : 0.7, 40], radius: 0.15, align: sideBySide ? (i === 0 ? -1 : 1) : 0 }) : stepped(l, i) ? uPlot.paths.stepped!({ align: 1 }) : uPlot.paths.linear!(),
             spanGaps: false,
             // lone samples, points between gaps and ALWAYS the last point get a dot (a chart never looks empty)
             points: isolated.length ? { show: true, size: 7, fill: colour, stroke: css('--surface'), width: 1.5, filter: () => isolated } : { show: false },
@@ -107,6 +108,29 @@ export function Chart({ lines, range, format, height = 180, onScrub, label, yRan
       bands: model.hasBand ? [{ series: [lines.length + 2, lines.length + 1], fill: alpha(stroke, '26') }] : [],
       hooks: {
         draw: [(u) => {
+          // the running bucket of a bar chart ("so far") is hatched and outlined, so it is not read as a full period (P1-8)
+          if (primary.open && bars) {
+            const ts = model.data[0] as number[];
+            if (ts.length > 1) {
+              const li = ts.length - 1;
+              const px = u.valToPos(ts[li], 'x', true), step = Math.abs(u.valToPos(ts[1], 'x', true) - u.valToPos(ts[0], 'x', true));
+              const bw = step * (sideBySide ? 0.4 : 0.7);
+              for (let k = 1; k < lines.length + 1; k++) {
+                const ys = model.data[k] as (number | null)[];
+                const v = ys[li];
+                if (v === null || v === undefined || !lines[k - 1].series.bars) continue;
+                const left = sideBySide ? (k === 1 ? px - bw : px) : px - bw / 2;
+                const top = u.valToPos(v, 'y', true), base = u.valToPos(0, 'y', true);
+                const { ctx } = u;
+                ctx.save();
+                ctx.beginPath(); ctx.rect(left, top, bw, base - top); ctx.clip();
+                ctx.strokeStyle = css('--surface'); ctx.lineWidth = 1.5 * devicePixelRatio;
+                for (let x = left - (base - top); x < left + bw; x += 6 * devicePixelRatio) { ctx.beginPath(); ctx.moveTo(x, base); ctx.lineTo(x + (base - top), top); ctx.stroke(); }
+                ctx.restore();
+                ctx.save(); ctx.setLineDash([4 * devicePixelRatio, 3 * devicePixelRatio]); ctx.lineWidth = 1.5 * devicePixelRatio; ctx.strokeStyle = lineCol[k - 1]; ctx.strokeRect(left, top, bw, base - top); ctx.restore();
+              }
+            }
+          }
           if (!openLast) return;
           const ys = model.data[1] as (number | null)[];
           const li = lastValueIndex(ys);

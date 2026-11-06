@@ -150,7 +150,7 @@ function describeKnown(c: LoxControl, r: StateReader): ControlSummary {
       const actual = r.num(c, 'actual');
       const f = c.details?.actualFormat ?? '%.2f kW';
       const tot = r.num(c, 'total');
-      return { ...base, icon: 'bolt', primary: formatValue(actual, f).text, secondary: tot !== undefined ? formatValue(tot, c.details?.totalFormat ?? '%.1f kWh').text : undefined, value: actual, sensor: 'power', unit: formatValue(actual, f).unit };
+      return { ...base, icon: 'bolt', primary: formatValue(actual, f).text, secondary: tot !== undefined ? `Total ${formatValue(tot, c.details?.totalFormat ?? '%.1f kWh').text}` : undefined, value: actual, sensor: 'power', unit: formatValue(actual, f).unit };
     }
     case 'InfoOnlyAnalog': {
       const v = r.num(c, 'value');

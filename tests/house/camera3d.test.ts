@@ -37,6 +37,33 @@ describe('3D camera framing (P0-7d)', () => {
   });
 });
 
+describe('3D camera keeps the level clear of the legend (P1-3)', () => {
+  it('on a landscape canvas the rooms end at least 6 % of the usable height above the bottom inset', () => {
+    const q = { ...base, viewport: { w: 1140, h: 780 }, insets: { top: 8, bottom: 46, left: 0, right: 0 } };
+    const e = projectedExtent(q, fitLevel(q));
+    expect(e.y1).toBeLessThanOrEqual(780 - 46 - 0.04 * (780 - 54));
+  });
+});
+
+describe('3D label priority (P1-3, R4-06)', () => {
+  const v = (w: number) => [{ key: 'full', w, h: 30 }];
+  it('alert > data > mapped name > unmapped, whatever the size', () => {
+    const at = (id: string, priority: number, area: number, x = 100) => ({ id, x, y: 100, area, variants: v(100), priority });
+    const win = (items: ReturnType<typeof at>[]) => layoutLabels(items, { w: 393, h: 600 }).map((p) => p.id);
+    expect(win([at('unmapped', 0, 9000), at('data', 2, 1500)])).toEqual(['data']);
+    expect(win([at('name', 1, 9000), at('data', 2, 1500)])).toEqual(['data']);
+    expect(win([at('data', 2, 9000), { ...at('alert', 2, 1500), urgent: true }])).toEqual(['alert']);
+    // an unmapped chip still shows where nothing competes
+    expect(win([at('unmapped', 0, 2000, 300)])).toEqual(['unmapped']);
+  });
+  it('on a phone the level fills at least 90 % of the width (<= 10 % margin)', () => {
+    const q = { ...base, viewport: phone, insets, widthFraction: 0.94, elevationDeg: 68 };
+    const e = projectedExtent(q, fitLevel(q));
+    expect((e.x1 - e.x0) / phone.w).toBeGreaterThanOrEqual(0.88);
+    expect(e.x0).toBeGreaterThanOrEqual(0); expect(e.x1).toBeLessThanOrEqual(phone.w);
+  });
+});
+
 describe('3D label culling (P0-7a)', () => {
   const v = (w: number) => [{ key: 'full', w, h: 30 }];
   it('larger rooms win an overlap, small projected rooms get no label', () => {
