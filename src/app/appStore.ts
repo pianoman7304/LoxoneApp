@@ -24,6 +24,8 @@ export interface Settings {
   fencFallback: Record<string, 'approved' | 'declined'>;
   /** P1-1e: show raw STATES and control type names on device pages */
   expertDetails: boolean;
+  /** P0-5: per control (uuidAction), "ask" confirms every command, "never" none; absent = the rules by control type and name (Expert details) */
+  confirmOverride: Record<string, 'ask' | 'never'>;
 }
 
 export interface HouseSettings {
@@ -42,7 +44,7 @@ export interface HouseSettings {
 export interface Toast { id: number; text: string; kind: 'info' | 'error' | 'success' }
 export interface BridgeDefaults { host: string; port: number; tls: boolean; user: string; serial: string; readOnly: boolean; mock: boolean }
 
-export const defaultSettings: Settings = { readOnly: false, favourites: null, pinnedRooms: null, floorOverrides: {}, theme: 'system', miniserverTz: DEFAULT_MINISERVER_TZ, floorsPromptDismissed: false, fencFallback: {}, expertDetails: false, house: { renderer: 'auto', mode: 'lights', level: 'all', map: {}, perfFallback: false, surroundings: false, style: 'model' } };
+export const defaultSettings: Settings = { readOnly: false, favourites: null, pinnedRooms: null, floorOverrides: {}, theme: 'system', miniserverTz: DEFAULT_MINISERVER_TZ, floorsPromptDismissed: false, fencFallback: {}, expertDetails: false, confirmOverride: {}, house: { renderer: 'auto', mode: 'lights', level: 'all', map: {}, perfFallback: false, surroundings: false, style: 'model' } };
 
 function load<T>(key: string, fallback: T): T {
   try {

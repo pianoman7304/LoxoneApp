@@ -162,6 +162,8 @@ export function buildFixture(): Fixture {
   add({ isSecured: true, name: 'Alarmanlage', type: 'Alarm', room: roomIds['Entrée'], cat: catIds['Sicherheit'], details: { presenceConnected: true }, states: { armed: state('num', 0), level: state('num', 0), nextLevel: state('num', 0), armedAt: state('num', 0), startTime: state('num', 0) } });
   add({ name: 'Türklingel Gong', type: 'Pushbutton', room: roomIds['Entrée'], cat: catIds['Zugang'], states: { active: state('num', 0) } });
   add({ name: 'Garagentor Taster', type: 'Pushbutton', room: roomIds['Garage'], cat: catIds['Zugang'], states: { active: state('num', 0) } });
+  // a Switch whose name contains "Garage": NOT an opener (R4-08), it must switch without a confirmation
+  add({ name: 'Steckdose Garage', type: 'Switch', room: roomIds['Garage'], cat: catIds['Energie'], states: { active: state('num', 0) } });
   add({ name: 'Heizungsstatus', type: 'TextState', room: roomIds['Technik'], cat: catIds['Sensoren'], details: {}, states: { textAndIcon: state('text', 'Wärmepumpe: Heizbetrieb 35 °C') } });
   add({ name: 'Wetter', type: 'TextState', room: roomIds['Terrasse'], cat: catIds['Sensoren'], details: {}, states: { textAndIcon: state('text', 'Leicht bewölkt, 13 °C') } });
 

@@ -13,7 +13,10 @@ export const useConfirmPrompt = create<{ prompt: ConfirmPrompt | null; open(p: C
   close: () => set({ prompt: null }),
 }));
 
-export function askConfirm(spec: ConfirmSpec): Promise<boolean> {
+/** a confirmation nobody answers closes itself (R4-16): "Open" must not send against a state the user no longer sees */
+export const CONFIRM_TIMEOUT_MS = 30_000;
+
+export function askConfirm(spec: ConfirmSpec, timeoutMs: number = CONFIRM_TIMEOUT_MS): Promise<boolean> {
   return new Promise((resolve) => {
     let done = false;
     const me: ConfirmPrompt = {
@@ -21,10 +24,12 @@ export function askConfirm(spec: ConfirmSpec): Promise<boolean> {
       resolve: (ok) => {
         if (done) return;
         done = true;
+        clearTimeout(timer);
         if (useConfirmPrompt.getState().prompt === me) useConfirmPrompt.getState().close();
         resolve(ok);
       },
     };
     useConfirmPrompt.getState().open(me);
+    const timer = setTimeout(() => me.resolve(false), timeoutMs);
   });
 }

@@ -4,7 +4,7 @@ import { haptic } from '../lib/haptics';
 import { MiniserverStatisticsClient } from '../lib/loxone/statistics';
 import { ReadOnlyError } from '../lib/loxone/readonly';
 import { StructureModel, type LoxControl, type LoxStructure } from '../lib/loxone/structure';
-import { confirmationFor } from '../lib/loxone/controls';
+import { type ConfirmContext, confirmationFor } from '../lib/loxone/controls';
 import { askConfirm } from './confirm';
 import { allLightsOffCommands } from '../lib/loxone/commands';
 import type { Target, Transport } from '../lib/loxone/transport';
@@ -245,11 +245,14 @@ class ConnectionManager {
     if (!s || s.connection.phase === 'offline' || s.connection.phase === 'connecting') { app.toast('Not connected', 'error'); return false; }
     if (control.isSecured && !this.readOnly()) return this.sendSecured(s, control, command);
     // P0-3: opening a gate or door and disarming the alarm are confirmed first (a secured control asks for its password instead)
-    const need = this.readOnly() ? null : confirmationFor(control, command);
+    const need = this.readOnly() ? null : confirmationFor(control, command, this.confirmContext(control));
     if (need) {
       pendingStore.lock(uuid); // the control is locked while the sheet is open: a second tap does not stack a second sheet
-      const ok = await askConfirm(need).finally(() => pendingStore.unlock(uuid));
+      const ok = await askConfirm(need).finally(() => pendingStore.unlock(uuid)); // closes itself after 30 s (R4-16)
       if (!ok) return false;
+      // the sheet may have been open for a while: send only if THIS session is still connected (R4-16)
+      const live = this.session;
+      if (live !== s || !(live.connection.phase === 'connected' || live.connection.phase === 'degraded')) { useApp.getState().toast('The connection changed while the confirmation was open. Nothing was sent.', 'error'); return false; }
     }
     pendingStore.begin(uuid, ackStateUuids(control));
     try {
@@ -263,6 +266,19 @@ class ConnectionManager {
       else app.toast(`${control.name}: ${(e as Error).message}`, 'error');
       return false;
     }
+  }
+
+  /** what the confirm rules may look at besides the control itself: its parent (an Intercom output), its room and category, the user's override */
+  private confirmContext(control: LoxControl): ConfirmContext {
+    const st = useApp.getState();
+    const model = st.model;
+    const parentUuid = model?.parentOf.get(control.uuidAction);
+    return {
+      parent: parentUuid ? model?.controls.get(parentUuid) : undefined,
+      roomName: model?.roomName(control),
+      categoryName: model?.category(control)?.name,
+      override: st.settings.confirmOverride?.[control.uuidAction],
+    };
   }
 
   /** the scope (host + user) the visualization password belongs to */

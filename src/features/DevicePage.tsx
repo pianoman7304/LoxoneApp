@@ -135,6 +135,21 @@ function DeviceView({ control }: { control: LoxControl }) {
           <dt>Room</dt><dd>{control.room ? <Link to={`/rooms/${control.room}`}>{room}</Link> : '–'}</dd>
           <dt>Category</dt><dd>{model.category(control)?.name ?? '–'}</dd>
         </dl>
+        {expert && (
+          <div style={{ marginTop: 'var(--s-3)' }} data-testid="confirm-override">
+            <div className="meta" style={{ marginBottom: 'var(--s-1)' }}>Ask before sending{control.isSecured ? ' (a secured device always asks for its password instead)' : ''}</div>
+            <div className="seg" role="group" aria-label="Ask before sending">
+              {([['auto', 'Automatic'], ['ask', 'Always'], ['never', 'Never']] as const).map(([v, label]) => {
+                const cur = settings.confirmOverride?.[control.uuidAction] ?? 'auto';
+                return <button key={v} aria-pressed={cur === v} data-testid={`override-${v}`} onClick={() => {
+                  const next = { ...settings.confirmOverride };
+                  if (v === 'auto') delete next[control.uuidAction]; else next[control.uuidAction] = v;
+                  useApp.getState().setSettings({ confirmOverride: next });
+                }}>{label}</button>;
+              })}
+            </div>
+          </div>
+        )}
         <div className="btn-row" style={{ marginTop: 'var(--s-3)' }}>
           <button className="btn" onClick={togglePin} aria-pressed={pinned} data-testid="pin">{pinned ? 'Remove from Home' : 'Pin to Home'}</button>
         </div>

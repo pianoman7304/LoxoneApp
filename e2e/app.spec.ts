@@ -307,6 +307,39 @@ test.describe('confirm before opening (P0-3) and sheet interaction (P1-9)', () =
     await expect.poll(async () => ((await mockGet('/__mock/commands')) as string[]).slice(before.length).filter((l) => l.endsWith('/pulse')).length).toBe(1);
   });
 
+  test('P0-5: a Switch called "Steckdose Garage" is not an opener (no sheet); "Always ask" in Expert details makes it ask; a lost connection cancels the send', async ({ page }) => {
+    await loginDemo(page);
+    const cmds = async () => (await mockGet('/__mock/commands')) as string[];
+    const toggled = async (since: number) => (await cmds()).slice(since).filter((l) => /\/(on|off)$/.test(l)).length;
+    await openDevice(page, 'Steckdose Garage');
+    const turn = page.getByRole('button', { name: /^Turn (on|off)$/ });
+    let n = (await cmds()).length;
+    await turn.click();
+    await expect(page.getByTestId('confirm-yes')).toHaveCount(0);
+    await expect.poll(() => toggled(n)).toBe(1);
+    // Expert details on, then "Always"
+    await page.goto('/settings');
+    await page.getByTestId('expert-switch').click();
+    await openDevice(page, 'Steckdose Garage');
+    await page.getByTestId('override-ask').click();
+    await expect(page.getByTestId('override-ask')).toHaveAttribute('aria-pressed', 'true');
+    n = (await cmds()).length;
+    await turn.click();
+    await expect(page.getByRole('alertdialog', { name: /Send to Steckdose Garage/ })).toBeVisible();
+    await page.getByTestId('confirm-no').click();
+    expect(await toggled(n)).toBe(0);
+    // the link drops while the sheet is open: "Send" refuses and sends nothing
+    await turn.click();
+    await expect(page.getByTestId('confirm-yes')).toBeVisible();
+    await mockGet('/__mock/kick?code=1006');
+    await expect(page.getByTestId('connection-banner')).toContainText(/reconnect|offline|connecting|lost/i, { timeout: 10_000 });
+    await page.getByTestId('confirm-yes').click();
+    await expect(page.locator('.toast').filter({ hasText: /Nothing was sent|Not connected/ }).first()).toBeVisible();
+    expect(await toggled(n)).toBe(0);
+    await page.getByTestId('override-never').click();
+    await expect(page.getByTestId('override-never')).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('a doorbell is not an opener: no confirmation', async ({ page }) => {
     await loginDemo(page);
     await openDevice(page, 'Türklingel Gong');
@@ -434,6 +467,7 @@ test.describe('secured controls and sign-out (P0-4, P0-10)', () => {
     await loginDemo(page);
     await openDevice(page, 'Alarmanlage');
     await expect(page.getByTestId('secured-note')).toBeVisible();
+    const logStart = ((await mockGet('/__mock/commands')) as string[]).length; // the mock's log spans all tests
     await page.getByTestId('alarm-arm').click();
     await expect(page.getByTestId('visu-sheet')).toBeVisible();
     await page.getByTestId('visu-input').fill('nope');
@@ -443,7 +477,7 @@ test.describe('secured controls and sign-out (P0-4, P0-10)', () => {
     await page.getByTestId('visu-submit').click();
     await expect(page.getByTestId('visu-sheet')).toHaveCount(0);
     await expect(page.getByTestId('detail-value')).toHaveText('Armed');
-    const log: string[] = await mockGet('/__mock/commands');
+    const log: string[] = ((await mockGet('/__mock/commands')) as string[]).slice(logStart);
     expect(log.some((l) => /jdev\/sps\/ios\/[0-9a-f]+\/[0-9a-f-]+\/delayedon\/1$/.test(l))).toBeTruthy();
     expect(log.some((l) => /jdev\/sps\/io\/[0-9a-f-]+\/(delayed)?on/.test(l))).toBeFalsy();
     // second action within 5 minutes: no prompt

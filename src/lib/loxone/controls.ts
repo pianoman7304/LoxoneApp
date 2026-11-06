@@ -54,38 +54,8 @@ export function isKnown(c: LoxControl, r: StateReader): boolean {
   return !n || !r.has || r.has(c, n);
 }
 
-export interface ConfirmSpec { title: string; body: string; confirmLabel: string; danger?: boolean }
-
-/** Names of controls that open a way in (door, gate, garage). A doorbell is not one. */
-const OPENER_NAME = /tor\b|tore\b|tür|tuer|garage|door|gate|einfahrt|eingang|entrance|öffner|oeffner|opener/i;
-const NOT_OPENER = /klingel|bell|gong|status|kontakt|contact|sensor|melder/i;
-export const isOpenerName = (name: string): boolean => OPENER_NAME.test(name) && !NOT_OPENER.test(name);
-
-/**
- * P0-3: commands that open a way in or switch the alarm off need an explicit confirmation, unless the control is secured:
- * then the visualization password is the confirmation. Returns null for every other command (closing a gate, arming, lights ...).
- */
-export function confirmationFor(c: LoxControl, command: string): ConfirmSpec | null {
-  if (c.isSecured) return null;
-  const cmd = command.toLowerCase();
-  const name = c.name.trim();
-  switch (c.type) {
-    case 'Gate':
-    case 'CentralGate':
-      if (/^(open|forceopen|partiallyopen)(\/|$)/.test(cmd)) return { title: `Open ${name}?`, body: 'The gate starts moving immediately. Make sure the way is clear.', confirmLabel: 'Open' };
-      return null;
-    case 'Pushbutton':
-    case 'Switch':
-    case 'TimedSwitch':
-      if (isOpenerName(name) && /^(pulse|on)$/.test(cmd)) return { title: `Open ${name}?`, body: 'This sends the door or gate opener signal immediately.', confirmLabel: 'Open' };
-      return null;
-    case 'Alarm':
-    case 'CentralAlarm':
-      if (cmd === 'off') return { title: `Disarm ${name}?`, body: 'The alarm system is switched off immediately.', confirmLabel: 'Disarm', danger: true };
-      return null;
-    default: return null;
-  }
-}
+export { confirmationFor, isOpenerName } from './confirmRules';
+export type { ConfirmContext, ConfirmOverride, ConfirmSpec } from './confirmRules';
 
 export function parseJsonArray<T = unknown>(s: string | undefined): T[] {
   if (!s) return [];
