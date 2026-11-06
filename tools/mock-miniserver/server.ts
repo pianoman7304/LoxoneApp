@@ -45,6 +45,8 @@ export interface MockOptions {
   blockAfterFailures?: number;
   /** delay (ms) before the initial value tables follow enablebinstatusupdate (default 20); a test hook can raise it */
   initialTablesDelayMs?: number;
+  /** P0-1: delay (ms) of the light and mood states (LightControllerV2 and its circuits) after the rest of the initial tables, like a Miniserver that sends them in a later frame. Default 0 (no delay). */
+  lightStatesDelayMs?: number;
   /** a custom house (e.g. fixtureFromRealTypes); default is the Bramasole fixture */
   fixture?: Fixture;
   log?: (msg: string) => void;
@@ -85,7 +87,7 @@ const sha = (alg: string, s: string) => crypto.createHash(alg.toLowerCase()).upd
 const hmac = (alg: string, keyHex: string, s: string) => crypto.createHmac(alg.toLowerCase(), Buffer.from(keyHex, 'hex')).update(s).digest('hex');
 
 export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
-  const o = { tz: 'Europe/Zurich', user: 'demo', password: 'demo', visuPassword: 'visu', fencMode: 'body' as 'body' | 'envelope' | 'silent' | 'unsupported' | 'unsupported-refresh', visuWrongCode: 500 as 401 | 500, hashAlg: 'SHA256' as const, requireEncryption: true, tick: true, tickMs: 3000, latencyMs: 0, maxClients: 31, estimatedHeaders: true, initialTablesDelayMs: 20, ...opts };
+  const o = { tz: 'Europe/Zurich', user: 'demo', password: 'demo', visuPassword: 'visu', fencMode: 'body' as 'body' | 'envelope' | 'silent' | 'unsupported' | 'unsupported-refresh', visuWrongCode: 500 as 401 | 500, hashAlg: 'SHA256' as const, requireEncryption: true, tick: true, tickMs: 3000, latencyMs: 0, maxClients: 31, estimatedHeaders: true, initialTablesDelayMs: 20, lightStatesDelayMs: 0, ...opts };
   const log = o.log ?? (() => undefined);
   const fixture = opts.fixture ?? buildFixture();
   const { structure, states } = fixture;
@@ -95,6 +97,8 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
   /** top-level and sub controls by uuidAction (commands may target a light circuit) */
   const allControls: Record<string, LoxControl> = { ...controls };
   for (const c of Object.values(controls)) for (const sc of Object.values(c.subControls ?? {})) allControls[sc.uuidAction] = sc;
+  const parentTypeOf = new Map<string, string>();
+  for (const c of Object.values(controls)) for (const sc of Object.values(c.subControls ?? {})) parentTypeOf.set(sc.uuidAction, c.type);
   const controlByState = new Map<string, LoxControl>();
   for (const c of Object.values(allControls)) for (const v of Object.values(c.states ?? {})) for (const u of Array.isArray(v) ? v : [v]) controlByState.set(u, c);
   const st = (c: LoxControl, name: string): string => {
@@ -575,7 +579,14 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
     if (cmd === 'jdev/sps/enablebinstatusupdate') {
       reply(c, cmd, '1');
       c.subscribed = true;
-      later(() => { if (c.ws.readyState === WebSocket.OPEN) sendEvents(c, [...states.keys()], true); }, o.initialTablesDelayMs);
+      later(() => {
+        if (c.ws.readyState !== WebSocket.OPEN) return;
+        const all = [...states.keys()];
+        if (!o.lightStatesDelayMs) { sendEvents(c, all, true); return; }
+        const isLight = (u: string) => { const k = controlByState.get(u); return !!k && (k.type === 'LightControllerV2' || k.type === 'LightController' || /^LightControllerV2/.test(parentTypeOf.get(k.uuidAction) ?? '')); };
+        sendEvents(c, all.filter((u) => !isLight(u)), true);
+        later(() => { if (c.ws.readyState === WebSocket.OPEN) sendEvents(c, all.filter(isLight), true); }, o.lightStatesDelayMs);
+      }, o.initialTablesDelayMs);
       return;
     }
     if (cmd.startsWith('binstatisticdata/')) {
@@ -670,6 +681,7 @@ export async function startMock(opts: MockOptions = {}): Promise<MockServer> {
         return send('{"ok":true}');
       }
       if (url === '/__mock/initial-delay') { o.initialTablesDelayMs = Number(q.get('ms') ?? 20); return send('{"ok":true}'); }
+      if (url === '/__mock/light-delay') { o.lightStatesDelayMs = Number(q.get('ms') ?? 0); return send('{"ok":true}'); }
       if (url === '/__mock/latency') { o.latencyMs = Number(q.get('ms') ?? 0); return send('{"ok":true}'); }
       if (url === '/__mock/commands') return send(JSON.stringify(commandLog));
       res.writeHead(404); res.end('not found'); return;

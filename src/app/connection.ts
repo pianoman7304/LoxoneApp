@@ -24,6 +24,9 @@ import { ackStateUuids } from '../lib/loxone/ack';
  *  - truthful connection state
  *  - token persistence (the password is never stored)
  */
+/** how long the global "states ready" flag waits for the second initial table before it gives up (a house with no text states) */
+export const STATES_READY_FALLBACK_MS = 4000;
+
 class ConnectionManager {
   readonly kv: KV = createKV('loxone-app');
   readonly stats = new StatsRepository(this.kv, null);
@@ -150,9 +153,17 @@ class ConnectionManager {
       app.setState((st) => ({ conn: c, stale: c.phase === 'connected' ? false : st.stale }));
       if (c.phase === 'connected') this.pendingProfile = null;
     });
-    const ready = () => { if (!app.getState().statesReady) app.setState({ statesReady: true }); };
-    session.on('values', (e) => { stateStore.pushValues(e); ready(); this.scheduleSnapshot(); });
-    session.on('texts', (e) => { stateStore.pushTexts(e); ready(); this.scheduleSnapshot(); });
+    // P0-1: the global flag waits for BOTH initial tables (values and texts). A house without any text state would wait
+    // forever, so 4 s after the first table arrives the flag is set anyway. Every card additionally waits for its own primary state.
+    const seen = { values: false, texts: false };
+    let fallback: ReturnType<typeof setTimeout> | undefined;
+    const ready = (kind: 'values' | 'texts') => {
+      seen[kind] = true;
+      if (app.getState().statesReady) return;
+      if (seen.values && seen.texts) { clearTimeout(fallback); app.setState({ statesReady: true }); } else fallback ??= setTimeout(() => { if (this.session === session) app.setState({ statesReady: true }); }, STATES_READY_FALLBACK_MS);
+    };
+    session.on('values', (e) => { stateStore.pushValues(e); ready('values'); this.scheduleSnapshot(); });
+    session.on('texts', (e) => { stateStore.pushTexts(e); ready('texts'); this.scheduleSnapshot(); });
     session.on('structure', (s) => {
       const model = new StructureModel(s);
       app.setState({ model });

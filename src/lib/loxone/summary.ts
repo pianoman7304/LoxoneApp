@@ -1,5 +1,5 @@
 import { isContactSensor, openingsOf, windowsOpen } from './openings';
-import { type StateReader, describeControl, isLightOn } from './controls';
+import { type StateReader, describeControl, isKnown, isLightOn } from './controls';
 import { isLightControl } from './commands';
 import { formatValue } from './format';
 import type { StructureModel, LoxControl } from './structure';
@@ -9,6 +9,8 @@ export interface RoomSummary {
   humidityText?: string;
   co2?: number;
   lightsOn: number;
+  /** every light of the room has reported its own state (P0-1); false: do not show "0 on" */
+  lightsKnown: boolean;
   lightsTotal: number;
   windowsOpen: number;
   blindsClosed: number;
@@ -18,12 +20,13 @@ export interface RoomSummary {
 /** Live per-room summary used by the Rooms list and Home. */
 export function roomSummary(model: StructureModel, roomUuid: string, r: StateReader): RoomSummary {
   const controls = model.controlsInRoom(roomUuid);
-  const s: RoomSummary = { lightsOn: 0, lightsTotal: 0, windowsOpen: 0, blindsClosed: 0, alerts: 0 };
+  const s: RoomSummary = { lightsKnown: true, lightsOn: 0, lightsTotal: 0, windowsOpen: 0, blindsClosed: 0, alerts: 0 };
   let tempSum = 0, tempN = 0, humSum = 0, humN = 0;
   let tempFmt: string | undefined;
   for (const c of controls) {
     if (isLightControl(c, model.category(c))) {
       s.lightsTotal++;
+      if (!isKnown(c, r)) { s.lightsKnown = false; continue; }
       if (c.type === 'LightControllerV2' ? isLightOn(c, r) : (r.num(c, c.type === 'Dimmer' ? 'position' : 'active') ?? 0) > 0) s.lightsOn++;
     } else if (c.type === 'Window' || c.type === 'WindowMonitor' || isContactSensor(c, model.category(c))) s.windowsOpen += windowsOpen(openingsOf([c], r, (x) => model.category(x)));
     else if (c.type === 'Jalousie' && (r.num(c, 'position') ?? 0) > 0.5) s.blindsClosed++;

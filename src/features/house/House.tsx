@@ -7,7 +7,7 @@ import { guessFloor } from '../../lib/loxone/floors';
 import { HOUSE_MODES, type HouseMode, levelSummary, needsMappingOnboarding, summaryLine } from '../../lib/house/overlay';
 import { LEVELS, type Level, type ModelRoom } from '../../lib/house/rooms';
 import { formatValue } from '../../lib/loxone/format';
-import { describeControl } from '../../lib/loxone/controls';
+import { describeControl, isKnown } from '../../lib/loxone/controls';
 import { isContactSensor, openingsOf, windowsOpen } from '../../lib/loxone/openings';
 import { FloorPlan2D, type ZoomApi } from './FloorPlan2D';
 import { type HouseApi, publishHouseApi } from './houseApi';
@@ -77,13 +77,13 @@ function GlobalChips({ onMode }: { onMode(m: HouseMode): void }) {
   const model = useApp((s) => s.model)!;
   const relevant = useMemo(() => model.topLevelControls.filter((c) => c.type === 'Alarm' || c.type === 'Window' || c.type === 'WindowMonitor' || isContactSensor(c, model.category(c)) || (c.type === 'InfoOnlyAnalog' && /temp/i.test(c.name) && guessFloor(model.roomName(c) ?? '') === 'AUSSEN')), [model]);
   const st = useDerived(relevant, (r) => {
-    let windows = 0, outside: string | undefined, alarm: { text: string; tone: string } | undefined;
+    let windows = 0, windowsUnknown = false, outside: string | undefined, alarm: { text: string; tone: string } | undefined;
     for (const c of relevant) {
-      if (c.type === 'Window' || c.type === 'WindowMonitor' || isContactSensor(c, model.category(c))) windows += windowsOpen(openingsOf([c], r, (x) => model.category(x)));
+      if (c.type === 'Window' || c.type === 'WindowMonitor' || isContactSensor(c, model.category(c))) { if (!isKnown(c, r)) windowsUnknown = true; else windows += windowsOpen(openingsOf([c], r, (x) => model.category(x))); }
       else if (c.type === 'Alarm') { const d = describeControl(c, r); alarm = { text: d.primary, tone: d.tone === 'alert' ? 'alert' : d.active ? 'on' : '' }; }
       else if (c.type === 'InfoOnlyAnalog' && !outside) { const d = describeControl(c, r); if (d.value !== undefined) outside = formatValue(d.value, c.details?.format ?? '%.1f°').text; }
     }
-    return { windows, outside, alarm };
+    return { windows, windowsUnknown, outside, alarm };
   });
   const ready = useStatesReady();
   // a 3-column grid of two-line chips: the text wraps, it is never cut
@@ -97,7 +97,7 @@ function GlobalChips({ onMode }: { onMode(m: HouseMode): void }) {
     <div className="house-chips" data-testid="house-chips">
       {st.alarm && <button className="hchip" data-tone={st.alarm.tone} onClick={() => onMode('security')}><Icon name="shield" /><span><span className="lbl">Alarm</span><b>{st.alarm.text}</b></span></button>}
       {st.outside && <button className="hchip" onClick={() => onMode('climate')}><Icon name="temp" /><span><span className="lbl">Outside</span><b>{st.outside}</b></span></button>}
-      <button className="hchip" data-tone={st.windows ? 'warn' : undefined} onClick={() => onMode('security')}><Icon name="window" /><span><span className="lbl">Windows</span><b>{st.windows ? `${st.windows} open` : 'closed'}</b></span></button>
+      <button className="hchip" data-tone={!st.windowsUnknown && st.windows ? 'warn' : undefined} onClick={() => onMode('security')}><Icon name="window" /><span><span className="lbl">Windows</span><b>{st.windowsUnknown ? '–' : st.windows ? `${st.windows} open` : 'closed'}</b></span></button>
     </div>
   );
 }

@@ -891,3 +891,30 @@ test('P1-6: search is ranked, grouped by room with trimmed names, shows human ki
   await page.getByTestId('search-input').fill('licht wohnen');
   await expect(page.getByTestId('search-result').first()).toContainText('Licht Wohnen');
 });
+
+test('P0-1: with the light and mood states 2 s late, no light card says "Off" and the Lights tile says "–" until they arrive', async ({ page }) => {
+  await mockGet('/__mock/light-delay?ms=2000');
+  try {
+    await page.addInitScript(() => { try { if (!localStorage.getItem('lox.settings.v1')) localStorage.setItem('lox.settings.v1', JSON.stringify({ floorsPromptDismissed: true })); } catch { /* ignore */ } });
+    await page.goto('/');
+    await page.getByTestId('use-demo').click();
+    await page.getByTestId('login-submit').click();
+    await expect(page.getByRole('heading', { name: 'Bramasole Maienfeld' })).toBeVisible({ timeout: 20_000 });
+    const lightCards = page.getByTestId('favourites').locator('[data-testid="device-card"][data-type="LightControllerV2"]');
+    expect(await lightCards.count()).toBeGreaterThan(0);
+    // the other states arrived (the Outside tile or a sensor has a value) while the light states have not
+    const tiles = page.getByTestId('status-strip');
+    await expect(tiles).not.toHaveAttribute('data-ready', 'false', { timeout: 10_000 });
+    const early = await page.evaluate(() => ({
+      cards: [...document.querySelectorAll('[data-testid=device-card][data-type=LightControllerV2] [data-testid=card-value]')].map((e) => e.textContent),
+      lights: [...document.querySelectorAll('.status-chip')].find((e) => /Lights/.test(e.textContent ?? ''))?.textContent ?? '',
+      t: performance.now(),
+    }));
+    // (if the machine was slow and the late frame is already in, the check below still holds: it only forbids a false "Off")
+    for (const v of early.cards) expect(v).not.toBe('Off');
+    expect(early.lights).not.toMatch(/all off/);
+    // ... and then the real values show
+    await expect(lightCards.first().getByTestId('card-value')).not.toHaveText('–', { timeout: 10_000 });
+    await expect(page.locator('.status-chip').filter({ hasText: 'Lights' })).not.toContainText('–');
+  } finally { await mockGet('/__mock/light-delay?ms=0'); }
+});

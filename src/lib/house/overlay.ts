@@ -4,7 +4,7 @@
  * Spec: review/2026-10-19-review-01.md section 4.7 (colours are blue/orange, never red/green; every badge has text).
  */
 import { isLightControl } from '../loxone/commands';
-import { type StateReader, describeControl, isLightOn } from '../loxone/controls';
+import { type StateReader, describeControl, isKnown, isLightOn } from '../loxone/controls';
 import { formatValue } from '../loxone/format';
 import { ircView } from '../loxone/irc';
 import { openingsOf } from '../loxone/openings';
@@ -60,6 +60,10 @@ export interface OverlayInput {
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const unmapped = (name: string): RoomOverlay => ({ tint: null, intensity: 0, badge: null, aria: `${name}, not linked to a Loxone room`, mapped: false });
 
+/** P0-1: a room whose relevant controls have not all reported their own state yet says so, with no tint and no badge */
+const waiting = (name: string): RoomOverlay => ({ tint: null, intensity: 0, badge: null, aria: `${name}, waiting for data`, mapped: true });
+const anyUnknown = (ctrls: LoxControl[], r: StateReader): boolean => ctrls.some((c) => !isKnown(c, r));
+
 const lightOn = (c: LoxControl, r: StateReader): boolean =>
   c.type === 'LightControllerV2' ? isLightOn(c, r) : (r.num(c, c.type === 'Dimmer' ? 'position' : 'active') ?? 0) > 0;
 
@@ -67,6 +71,7 @@ function lights(s: StructureModel, r: StateReader, ctrls: LoxControl[], name: st
   const ls = ctrls.filter((c) => isLightControl(c, s.category(c)));
   const on = ls.filter((c) => lightOn(c, r)).length;
   const base = { mapped: true, pulse: false };
+  if (anyUnknown(ls, r)) return waiting(name);
   if (ls.length === 0) return { ...base, tint: null, intensity: 0, badge: null, aria: `${name}, no lights` };
   if (on === 0) return { ...base, tint: null, intensity: 0, badge: null, aria: `${name}, all ${ls.length === 1 ? 'light' : 'lights'} off` };
   return { ...base, tint: 'on', intensity: 0.15 + 0.35 * (on / ls.length), badge: { icon: 'bulb', text: `${on} on`, tone: 'on' }, value: on, aria: `${name}, ${on} of ${ls.length} ${ls.length === 1 ? 'light' : 'lights'} on` };
@@ -152,6 +157,7 @@ function shading(r: StateReader, ctrls: LoxControl[], name: string): RoomOverlay
   const bs = ctrls.filter((c) => c.type === 'Jalousie');
   const base = { mapped: true };
   if (!bs.length) return { ...base, tint: null, intensity: 0, badge: null, aria: `${name}, no blinds` };
+  if (anyUnknown(bs, r)) return waiting(name);
   const closed = bs.reduce((a, c) => a + (r.num(c, 'position') ?? 0), 0) / bs.length * 100;
   const moving = bs.some((c) => (r.num(c, 'up') ?? 0) > 0 || (r.num(c, 'down') ?? 0) > 0);
   const auto = bs.some((c) => (r.num(c, 'autoActive') ?? 0) > 0);
@@ -170,6 +176,7 @@ export function alarmArmed(s: StructureModel, r: StateReader): boolean {
 
 function security(r: StateReader, ctrls: LoxControl[], name: string, armed: boolean, catOf: (c: LoxControl) => LoxCategory | undefined): RoomOverlay {
   const base = { mapped: true };
+  if (anyUnknown(ctrls.filter((c) => c.type === 'Window' || c.type === 'Gate' || c.type === 'Alarm' || isContactSensor(c, catOf(c))), r)) return waiting(name);
   const o = openingsOf(ctrls, r, catOf);
   const windows = o.windows + o.contacts, gates = o.gates, open = o.total;
   const motion = ctrls.some((c) => c.type === 'InfoOnlyDigital' && /bewegung|motion/i.test(c.name) && (r.num(c, 'active') ?? 0) > 0);

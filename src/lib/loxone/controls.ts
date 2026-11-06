@@ -16,6 +16,8 @@ export type SensorKind = 'temperature' | 'humidity' | 'co2' | 'light' | 'power' 
 export interface StateReader {
   num(c: LoxControl, name: string): number | undefined;
   text(c: LoxControl, name: string): string | undefined;
+  /** true when the state has a value in the store (P0-1). A reader without it counts every state as known. */
+  has?(c: LoxControl, name: string): boolean;
 }
 
 export interface Mood { id: number; name: string; shortName?: string }
@@ -34,6 +36,22 @@ export interface ControlSummary {
   sensor?: SensorKind;
   value?: number;
   unit?: string;
+  /** the control's own primary state has a value. When false, `primary` is "–" and nothing else is claimed (P0-1). */
+  known: boolean;
+}
+
+/** The state whose value decides what a control's headline says. A type that is not listed has nothing to wait for. */
+const PRIMARY_STATE: Record<string, string> = {
+  LightControllerV2: 'activeMoods', LightController: 'active', Switch: 'active', TimedSwitch: 'active', Pushbutton: 'active', Dimmer: 'position',
+  Jalousie: 'position', Window: 'position', Gate: 'position', Alarm: 'armed', IRoomControllerV2: 'tempActual', Meter: 'actual',
+  InfoOnlyAnalog: 'value', InfoOnlyDigital: 'active', TextState: 'textAndIcon',
+};
+export const primaryStateName = (c: LoxControl): string | undefined => (c.states && PRIMARY_STATE[c.type] && c.states[PRIMARY_STATE[c.type]] ? PRIMARY_STATE[c.type] : undefined);
+
+/** P0-1: true once the control's own primary state has a value. Before that "Off", "Open" or "Closed" would be a made-up fact. */
+export function isKnown(c: LoxControl, r: StateReader): boolean {
+  const n = primaryStateName(c);
+  return !n || !r.has || r.has(c, n);
 }
 
 export interface ConfirmSpec { title: string; body: string; confirmLabel: string; danger?: boolean }
@@ -101,7 +119,12 @@ export function sensorKindOf(c: LoxControl): SensorKind {
 const sensorIcon: Record<SensorKind, IconName> = { temperature: 'temp', humidity: 'humidity', co2: 'co2', light: 'light', power: 'bolt', energy: 'bolt', other: 'info' };
 
 export function describeControl(c: LoxControl, r: StateReader): ControlSummary {
-  const base = { kind: c.type, active: false, tone: 'neutral' as const, tap: null as ControlSummary['tap'] };
+  if (!isKnown(c, r)) return { kind: c.type, icon: describeKnown(c, r).icon, active: false, tone: 'neutral', tap: null, primary: '–', known: false };
+  return describeKnown(c, r);
+}
+
+function describeKnown(c: LoxControl, r: StateReader): ControlSummary {
+  const base = { kind: c.type, known: true, active: false, tone: 'neutral' as const, tap: null as ControlSummary['tap'] };
   switch (c.type) {
     case 'LightControllerV2': {
       const moods = moodsOf(c, r);

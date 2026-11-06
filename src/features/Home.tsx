@@ -10,7 +10,7 @@ import { Icon, type UiIcon } from '../components/Icon';
 import { PageHead } from '../components/PageHead';
 import { isContactSensor, openingsOf, windowsOpen } from '../lib/loxone/openings';
 import { MOOD_ALL_OFF, MOOD_ALL_ON, isLightControl } from '../lib/loxone/commands';
-import { describeControl, isLightOn, moodsOf, activeMoodIds, parseJsonArray } from '../lib/loxone/controls';
+import { describeControl, isKnown, isLightOn, moodsOf, activeMoodIds, parseJsonArray } from '../lib/loxone/controls';
 import { formatValue } from '../lib/loxone/format';
 import { guessFloor } from '../lib/loxone/floors';
 import { displayRoomName } from '../lib/house/names';
@@ -25,17 +25,18 @@ function Chip({ icon, label, value, tone, to }: { icon: UiIcon; label: string; v
 function StatusStrip({ model }: { model: StructureModel }) {
   const relevant = useMemo(() => model.topLevelControls.filter((c) => isLightControl(c, model.category(c)) || c.type === 'Window' || c.type === 'WindowMonitor' || isContactSensor(c, model.category(c)) || c.type === 'Alarm' || c.type === 'Meter' || c.type === 'Gate' || (c.type === 'InfoOnlyAnalog' && /temp/i.test(c.name) && guessFloor(model.roomName(c) ?? '') === 'AUSSEN')), [model]);
   const st = useDerived(relevant, (r) => {
-    let lights = 0, windows = 0, gates = 0;
+    let lights = 0, windows = 0, gates = 0, lightsUnknown = false, windowsUnknown = false;
     let outside: string | undefined, alarm: { text: string; tone: string } | undefined, power: string | undefined;
     for (const c of relevant) {
-      if (isLightControl(c, model.category(c))) { if (c.type === 'LightControllerV2' ? isLightOn(c, r) : (r.num(c, c.type === 'Dimmer' ? 'position' : 'active') ?? 0) > 0) lights++; }
-      else if (c.type === 'Window' || c.type === 'WindowMonitor' || isContactSensor(c, model.category(c))) windows += windowsOpen(openingsOf([c], r, (x) => model.category(x)));
-      else if (c.type === 'Gate' && (r.num(c, 'position') ?? 0) > 0.01) gates++;
+      const known = isKnown(c, r); // P0-1: a control that has not reported its own state counts for nothing, and its tile says "–"
+      if (isLightControl(c, model.category(c))) { if (!known) lightsUnknown = true; else if (c.type === 'LightControllerV2' ? isLightOn(c, r) : (r.num(c, c.type === 'Dimmer' ? 'position' : 'active') ?? 0) > 0) lights++; }
+      else if (c.type === 'Window' || c.type === 'WindowMonitor' || isContactSensor(c, model.category(c))) { if (!known) windowsUnknown = true; else windows += windowsOpen(openingsOf([c], r, (x) => model.category(x))); }
+      else if (c.type === 'Gate' && known && (r.num(c, 'position') ?? 0) > 0.01) gates++;
       else if (c.type === 'Alarm') { const d = describeControl(c, r); alarm = { text: d.primary, tone: d.tone === 'alert' ? 'alert' : d.active ? 'on' : '' }; }
-      else if (c.type === 'Meter' && !power && !/photovolt/i.test(c.name)) power = formatValue(r.num(c, 'actual'), c.details?.actualFormat ?? '%.2f kW').text;
-      else if (c.type === 'InfoOnlyAnalog') outside = describeControl(c, r).primary;
+      else if (c.type === 'Meter' && known && !power && !/photovolt/i.test(c.name)) power = formatValue(r.num(c, 'actual'), c.details?.actualFormat ?? '%.2f kW').text;
+      else if (c.type === 'InfoOnlyAnalog' && known) outside = describeControl(c, r).primary;
     }
-    return { lights, windows, gates, outside, alarm, power };
+    return { lights, windows, gates, outside, alarm, power, lightsUnknown, windowsUnknown };
   });
   const ready = useStatesReady();
   if (!ready) return (
@@ -47,8 +48,8 @@ function StatusStrip({ model }: { model: StructureModel }) {
     <div className="status-strip" data-testid="status-strip">
       {st.outside && <Chip icon="temp" label="Outside" value={st.outside} />}
       {st.alarm && <Chip icon="shield" label="Alarm" value={st.alarm.text} tone={st.alarm.tone} />}
-      <Chip icon="bulb" label="Lights" value={st.lights ? `${st.lights} on` : 'all off'} tone={st.lights ? 'on' : undefined} to="/rooms" />
-      <Chip icon="window" label="Windows" value={st.windows ? `${st.windows} open` : 'closed'} tone={st.windows ? 'warn' : undefined} />
+      <Chip icon="bulb" label="Lights" value={st.lightsUnknown ? '–' : st.lights ? `${st.lights} on` : 'all off'} tone={!st.lightsUnknown && st.lights ? 'on' : undefined} to="/rooms" />
+      <Chip icon="window" label="Windows" value={st.windowsUnknown ? '–' : st.windows ? `${st.windows} open` : 'closed'} tone={!st.windowsUnknown && st.windows ? 'warn' : undefined} />
       {st.gates > 0 && <Chip icon="gate" label="Gate" value="open" tone="warn" />}
       {st.power && <Chip icon="bolt" label="Power" value={st.power} to="/insights" />}
     </div>

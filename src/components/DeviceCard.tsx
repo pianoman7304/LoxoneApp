@@ -28,7 +28,8 @@ export const DeviceCard = memo(function DeviceCard({ control, roomName, showRoom
   const lastUpdate = useApp((st) => st.conn.lastUpdate);
   // offline (P1-2d): dimmed, "last known", and a tap explains instead of sending
   const offline = ready && (stale || !(phase === 'connected' || phase === 'degraded'));
-  const s = !ready ? { ...live, primary: '–', secondary: undefined, tone: 'neutral' as const, active: false, tap: null } : live;
+  // ... and per control: its own primary state must have a value (P0-1), the global flag alone is not enough
+  const s = !ready || !live.known ? { ...live, primary: '–', secondary: undefined, tone: 'neutral' as const, active: false, tap: null } : live;
   const busy = usePending(control.uuidAction);
   const nav = useNavigate();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);

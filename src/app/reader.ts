@@ -4,6 +4,7 @@ import { type StateStore, stateStore } from './stateStore';
 
 export function makeReader(model: StructureModel, store: StateStore = stateStore): StateReader {
   return {
+    has: (c: LoxControl, name: string) => { const u = model.stateUuid(c, name); return !u || store.get(u) !== undefined; },
     num: (c: LoxControl, name: string) => store.num(model.stateUuid(c, name)),
     text: (c: LoxControl, name: string) => {
       const v = store.get(model.stateUuid(c, name));
