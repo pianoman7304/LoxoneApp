@@ -15,6 +15,8 @@ export interface Series {
   step?: boolean;
   /** the points are hour / day buckets (min and max are the bucket extent) */
   bucketed?: boolean;
+  /** the last point is a running bucket ("today so far"): drawn as an open marker, never replaced by the instantaneous live value (R4-04) */
+  open?: boolean;
 }
 
 export const FIVE_MIN = 300;
@@ -146,7 +148,7 @@ export function withGaps(s: Series, gapSec: number): Series {
     }
     t.push(s.t[i]); v.push(s.v[i]); min.push(s.min?.[i] ?? null); max.push(s.max?.[i] ?? null);
   }
-  return { t, v, min: s.min ? min : undefined, max: s.max ? max : undefined, digital: s.digital, bars: s.bars, step: s.step };
+  return { t, v, min: s.min ? min : undefined, max: s.max ? max : undefined, digital: s.digital, bars: s.bars, step: s.step, bucketed: s.bucketed, open: s.open };
 }
 
 /**
@@ -158,6 +160,8 @@ export function extendToNow(s: Series, now: number, live: number | undefined, ga
   if (s.t.length === 0) return s;
   const lastT = s.t[s.t.length - 1];
   if (lastT >= now - 60) return s;
+  // a bucketed series (hour / day means) ends with its running bucket; appending the instantaneous value would draw a false jump
+  if (s.bucketed) return s;
   let v: number | undefined;
   if (live !== undefined && Number.isFinite(live)) v = live;
   else if (changeOnly) {
@@ -193,7 +197,7 @@ export function downsample(s: Series, maxPoints: number): Series {
     mn.push(n ? lo : null);
     mx.push(n ? hi : null);
   }
-  return { t, v, min: mn, max: mx, digital: s.digital, step: s.step };
+  return { t, v, min: mn, max: mx, digital: s.digital, step: s.step, bucketed: s.bucketed };
 }
 
 // ---------------------------------------------------------------- time-weighted rollup (P0-5)

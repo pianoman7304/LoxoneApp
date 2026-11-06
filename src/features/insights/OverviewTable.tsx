@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Spark } from '../../components/Spark';
 import { Icon } from '../../components/Icon';
-import { lastValueIndex } from '../../lib/chart/chartData';
+import { isCollecting, lastValueIndex } from '../../lib/chart/chartData';
 import type { Series } from '../../lib/loxone/rollup';
 import { useSeries, useLiveValues } from '../../components/ChartCard';
 import type { RangeKey } from '../../app/stats/repository';
@@ -40,7 +40,7 @@ function Row({ item, live, compare, selected, canSelect, onOpen, onToggle, hidde
       )}
       <th scope="row"><button className="linklike" onClick={onOpen} aria-label={`Open the chart of ${item.title}`}>{item.title}</button></th>
       <td className="num" data-testid="ov-now">{fmt(live ?? (result ? lastValue(result.series) : undefined))}</td>
-      <td className="num ov-range" data-testid="ov-range">{ext ? `${fmt(ext[0])} – ${fmt(ext[1])}` : '–'}</td>
+      <td className="num ov-range" data-testid="ov-range">{ext && !(result && isCollecting(result.source, result.series, { from: result.from, to: result.to })) ? `${fmt(ext[0])} – ${fmt(ext[1])}` : '–'}</td>
       <td className="ov-spark"><Spark series={result?.series ?? null} range={result ? { from: result.from, to: result.to } : undefined} /></td>
       <td className="ov-go" aria-hidden="true"><Icon name="chevron" size={16} /></td>
     </tr>

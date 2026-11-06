@@ -7,7 +7,8 @@ import { useStateVersion } from '../app/stateStore';
 import { type RangeKey, type SeriesResult } from '../app/stats/repository';
 import { formatValue } from '../lib/loxone/format';
 import { type SeriesDescriptor, gapThresholdSec, localValue, referenceBands } from '../lib/loxone/statistics';
-import { type ChartLine, chartSummary, coverageSec, isCollecting, lastPointLabel } from '../lib/chart/chartData';
+import { type ChartLine, chartSummary, coverageSec, isCollecting } from '../lib/chart/chartData';
+import { digitalWords, fmtSpan, nowView } from '../lib/chart/readout';
 import { Chart, readoutAt } from './Chart';
 import { fmtDate, fmtTime } from '../lib/format/locale';
 import { quantityLabel } from '../lib/loxone/insights';
@@ -87,14 +88,11 @@ function useVisible<T extends Element>(): [React.RefObject<T | null>, boolean] {
   return [ref, vis];
 }
 
+/** a card that is still collecting draws a compact strip, not 300 pt of empty grid (P1-1e) */
+const COLLECTING_STRIP = 64;
 const COLORS = ['chart-1', 'chart-2', 'chart-3'] as const;
 
-/** "40 s", "12 min", "3 h 05 min" */
-export function fmtSpan(sec: number): string {
-  if (sec < 90) return `${Math.max(1, Math.round(sec))} s`;
-  const m = Math.round(sec / 60);
-  return m < 120 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
-}
+export { fmtSpan };
 const fmtClock = (t: number) => fmtTime(t);
 
 /** The note under a chart: where the data comes from. */
@@ -133,23 +131,38 @@ export function ChartCard({ desc, range, title, subtitle, link, height = 160, co
   report.current = onResult;
   useEffect(() => { if (result) report.current?.(desc.key, result); }, [result, desc.key]);
   const liveNow = useLiveValue(desc);
-  const roRaw = result ? readoutAt(result.series, scrub, desc.format) : null;
-  // "now" is the live value, the same number the overview table shows (one source); scrubbing shows the historic point
-  const ro = roRaw && scrub === null && liveNow !== undefined ? { ...roRaw, value: formatValue(liveNow, desc.format).text } : roRaw;
+  const phase = useApp((st) => st.conn.phase);
+  const stale = useApp((st) => st.stale);
+  const words = useMemo(() => digitalWords(desc.label), [desc.label]);
+  // ONE "now" per card (P0-2): the live value when the link is live (connected, not a cached snapshot), else the last point with its own time.
+  // The header and the summary sentence both print this NowView, so they cannot disagree.
+  const isLive = (phase === 'connected' || phase === 'degraded') && !stale;
+  const nv = useMemo(() => (result ? nowView({ series: result.series, live: liveNow, isLive, format: desc.format, digital: !!result.series.digital, words, clock: fmtClock }) : null), [result, liveNow, isLive, desc.format, words]);
+  const roScrub = result && scrub !== null ? readoutAt(result.series, scrub, desc.format, words) : null;
   const unit = formatValue(0, desc.format).unit;
   const name = title ?? desc.controlName;
+  // the setpoint (P1-2, R4-05): the Miniserver's own target series when it covers real time, otherwise the CURRENT target as a horizontal dashed
+  // reference line across the window ("Target 21.5°": honest, it is the current target and not history). It is part of the y range.
+  const targetNow = useLiveValue(target ?? desc);
+  const tgtCollecting = !tgt.result || isCollecting(tgt.result.source, tgt.result.series, { from: tgt.result.from, to: tgt.result.to });
+  const targetLine = useMemo<{ series: SeriesResult['series']; current: number | undefined; history: boolean } | null>(() => {
+    if (!target || !result) return null;
+    if (tgt.result && tgt.result.series.t.length > 1 && !tgtCollecting) return { series: tgt.result.series, current: targetNow, history: true };
+    if (targetNow === undefined || !Number.isFinite(targetNow)) return null;
+    return { series: { t: [result.from, result.to], v: [targetNow, targetNow], step: true }, current: targetNow, history: false };
+  }, [target, result, tgt.result, tgtCollecting, targetNow]);
   const lines = useMemo<ChartLine[] | null>(() => {
     if (!result) return null;
     const out: ChartLine[] = [{ series: result.series, label: `${name} ${desc.label}`, color: colorVar ?? COLORS[colorIndex % 3], gapSec: gapThresholdSec(desc), hold: desc.stepAfter }];
-    if (target && tgt.result && tgt.result.series.t.length > 0) out.push({ series: tgt.result.series, label: target.label, color: 'chart-2', dashed: true, hold: true, gapSec: gapThresholdSec(target) });
+    if (target && targetLine) out.push({ series: targetLine.series, label: target.label, color: 'chart-2', dashed: true, hold: true, gapSec: targetLine.history ? gapThresholdSec(target) : Number.MAX_SAFE_INTEGER });
     return out;
-  }, [result, tgt.result, target, desc, name, colorIndex, colorVar]);
+  }, [result, targetLine, target, desc, name, colorIndex, colorVar]);
   // spoken/printed once and in one language: "Bad Temperature", never "Bad Temperatur" or "Temperature Temperatur"
   const qName = quantityLabel(desc);
   const summaryName = name === qName || desc.label === '' || name === desc.label ? name : `${name} ${qName}`;
-  const summary = useMemo(() => (result ? chartSummary(result.series, summaryName, range, desc.format).text : ''), [result, summaryName, range, desc.format]);
   const collecting = !!result && isCollecting(result.source, result.series, { from: result.from, to: result.to });
   const noPoints = !!result && result.series.t.length === 0;
+  const summary = useMemo(() => (result ? chartSummary(result.series, summaryName, range, desc.format, { now: nv, words, collecting: collecting ? { since: result.localSince ? fmtClock(result.localSince) : undefined } : null }).text : ''), [result, summaryName, range, desc.format, nv, words, collecting]);
   const sumId = `cs-${desc.key.replace(/[^a-z0-9]/gi, '')}`;
   // device pages pass the control label as the title: show it once
   const qLabel = quantityLabel(desc);
@@ -161,9 +174,9 @@ export function ChartCard({ desc, range, title, subtitle, link, height = 160, co
           {link ? <Link to={link} className="t">{name}</Link> : <span className="t">{name}</span>}
           {(showSub || desc.accumulated) && <div className="s">{showSub ? subtitle ?? qLabel : ''}{desc.accumulated ? `${showSub ? ' · ' : ''}per ${range === '1H' || range === '24H' ? 'hour' : 'day'}` : ''}</div>}
         </div>
-        {ro && <div className="readout" aria-live="off"><b data-testid="readout-value">{ro.value}</b><span>{scrub === null ? lastPointLabel(ro.t, result!.to, fmtClock) : ro.time}</span></div>}
+        {(roScrub ?? nv) && <div className="readout" aria-live="off"><b data-testid="readout-value">{roScrub ? roScrub.value : nv!.value}</b><span data-testid="readout-stamp">{roScrub ? roScrub.time : nv!.stamp}</span></div>}
       </header>
-      {target && tgt.result && tgt.result.series.t.length > 0 && !collecting && <div className="legend-chips" data-testid="chart-legend"><span><span className="lg-line" style={{ background: 'var(--chart-' + (colorIndex % 3 + 1) + ')' }} />{quantityLabel(desc)}</span><span><span className="lg-dash" />Target</span></div>}
+      {target && targetLine && !collecting && lines && lines.length > 1 && <div className="legend-chips" data-testid="chart-legend"><span><span className="lg-line" style={{ background: 'var(--chart-' + (colorIndex % 3 + 1) + ')' }} />{quantityLabel(desc)}</span><span data-testid="target-label"><span className="lg-dash" />{targetLine.history ? 'Target' : 'Target now'}{targetLine.current !== undefined ? ` ${formatValue(targetLine.current, target.format).text}` : ''}</span></div>}
       {!visible || (loading && !result) ? <div className="skeleton" style={{ height }} />
         : collecting && noPoints ? (
           <div className="chart-empty collecting" style={{ minHeight: 84 }} data-testid="chart-collecting">
@@ -176,7 +189,7 @@ export function ChartCard({ desc, range, title, subtitle, link, height = 160, co
               <b>Collecting on this device{result.localSince ? ` since ${fmtClock(result.localSince)}` : ''}.</b> Only {fmtSpan(coverageSec(result.series))} so far; the dot is the latest value.
             </div>
           )}
-          <Chart lines={lines} range={{ from: result.from, to: result.to }} format={desc.format} height={height} onScrub={setScrub} label={`${name} ${desc.label}`.trim()}
+          <Chart lines={lines} range={{ from: result.from, to: result.to }} format={desc.format} height={collecting ? Math.min(height, COLLECTING_STRIP) : height} onScrub={setScrub} label={`${name} ${desc.label}`.trim()}
           yRange={yRange} fixedRange={desc.fixedRange} bands={referenceBands(desc)} describedBy={sumId} />
         </>
         : <div className="chart-empty" style={{ height }}>Could not load data</div>}

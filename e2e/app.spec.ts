@@ -918,3 +918,35 @@ test('P0-1: with the light and mood states 2 s late, no light card says "Off" an
     await expect(page.locator('.status-chip').filter({ hasText: 'Lights' })).not.toContainText('–');
   } finally { await mockGet('/__mock/light-delay?ms=0'); }
 });
+
+test('P0-2: on every card the header "now" equals the summary "now"; collecting cards print no min/max/average; the target is a labelled dashed line', async ({ page }) => {
+  await loginDemo(page);
+  await gotoTab(page, 'Insights');
+  const rows: { value: string; stamp: string; summary: string; collecting: boolean }[] = [];
+  for (const g of ['Temperature', 'Humidity', 'CO₂']) {
+    await page.getByTestId('groups').getByRole('button', { name: new RegExp(`^${g}`) }).click();
+    await settledChartMarks(page, 20);
+    await expect(page.getByTestId('readout-value')).not.toHaveCount(0, { timeout: 20_000 });
+    await page.waitForTimeout(1500);
+    rows.push(...await page.getByTestId('chart-card').evaluateAll((cards) => cards.filter((c) => !(c as HTMLElement).hidden).map((c) => ({
+      value: c.querySelector('[data-testid=readout-value]')?.textContent ?? '',
+      stamp: c.querySelector('[data-testid=readout-stamp]')?.textContent ?? '',
+      summary: c.querySelector('[data-testid=chart-summary]')?.textContent ?? '',
+      collecting: !!c.querySelector('[data-testid=chart-collecting]'),
+    }))));
+    if (g === 'Temperature') {
+      await expect(page.getByTestId('target-toggle')).toBeVisible();
+      const label = page.getByTestId('target-label').first();
+      if (await label.count()) await expect(label).toContainText(/Target( now)? \d/);
+    }
+  }
+  const judged = rows.filter((r) => r.value && r.summary);
+  expect(judged.length).toBeGreaterThanOrEqual(5);
+  for (const r of judged) {
+    // never the live value with a stale clock time: a live value says "now", otherwise a clock time
+    expect(r.stamp).toMatch(/^(now|\d{1,2}:\d{2})$/);
+    if (r.stamp === 'now') expect(r.summary).toContain(`now ${r.value}`);
+    else expect(r.summary).toContain(`latest ${r.value} at ${r.stamp}`);
+    if (r.collecting) expect(r.summary).not.toMatch(/min |max |average/);
+  }
+});

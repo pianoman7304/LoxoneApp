@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 import uPlot from 'uplot';
-import { type ChartLine, buildChartData, markedPoints, xRangeOf, yIncrs, yRangeOf, yTickLabels } from '../lib/chart/chartData';
-import { formatDigits, formatValue } from '../lib/loxone/format';
+import { type ChartLine, buildChartData, lastValueIndex, markedPoints, xRangeOf, yIncrs, yRangeOf, yTickLabels } from '../lib/chart/chartData';
+import { formatDigits } from '../lib/loxone/format';
+import { type Words, formatReading } from '../lib/chart/readout';
 import { useThemeVersion } from '../lib/themeVersion';
 import { axisTimeLabels, fmtDayTime } from '../lib/format/locale';
 import type { Series } from '../lib/loxone/rollup';
@@ -41,7 +42,7 @@ export function Chart({ lines, range, format, height = 180, onScrub, label, yRan
   const model = useMemo(() => buildChartData(lines), [lines]);
   const digits = formatDigits(format);
   const empty = primary.t.length === 0;
-  const key = lines.map((l) => l.color + (l.dashed ? 'd' : '')).join();
+  const key = lines.map((l) => l.color + (l.dashed ? 'd' : '')).join() + (primary.open ? 'o' : '');
 
   useEffect(() => {
     const el = host.current;
@@ -54,7 +55,13 @@ export function Chart({ lines, range, format, height = 180, onScrub, label, yRan
     const stepSec = bars && primary.t.length > 1 ? primary.t[1] - primary.t[0] : 0;
     const digital = !!primary.digital;
     const xr = xRangeOf(range, bars, stepSec);
-    const iso = (i: number) => (bars && i === 0 ? [] : markedPoints(model.data[i + 1] as (number | null)[]));
+    // the last point of a running bucket ("today so far") is an open marker drawn in the draw hook, not a filled dot; reference lines get no dots
+    const openLast = !!primary.open && !bars;
+    const iso = (i: number) => {
+      if ((bars && i === 0) || lines[i].dashed) return [];
+      const pts = markedPoints(model.data[i + 1] as (number | null)[]);
+      return i === 0 && openLast ? pts.filter((k) => k !== lastValueIndex(model.data[1] as (number | null)[])) : pts;
+    };
     const stepped = (l: ChartLine, i: number) => (i === 0 ? !!(primary.digital || primary.step) : !!(l.dashed || l.hold));
     const opts: uPlot.Options = {
       width: el.clientWidth || 300,
@@ -99,6 +106,19 @@ export function Chart({ lines, range, format, height = 180, onScrub, label, yRan
       ],
       bands: model.hasBand ? [{ series: [lines.length + 2, lines.length + 1], fill: alpha(stroke, '26') }] : [],
       hooks: {
+        draw: [(u) => {
+          if (!openLast) return;
+          const ys = model.data[1] as (number | null)[];
+          const li = lastValueIndex(ys);
+          if (li < 0) return;
+          const x = u.valToPos(model.data[0][li] as number, 'x', true), y = u.valToPos(ys[li] as number, 'y', true);
+          const { ctx } = u;
+          ctx.save();
+          ctx.beginPath(); ctx.arc(x, y, 4 * devicePixelRatio, 0, Math.PI * 2);
+          ctx.fillStyle = css('--surface'); ctx.fill();
+          ctx.lineWidth = 2 * devicePixelRatio; ctx.strokeStyle = stroke; ctx.stroke();
+          ctx.restore();
+        }],
         drawClear: [(u) => {
           if (bands.length === 0) return;
           const { ctx, bbox } = u;
@@ -136,11 +156,11 @@ export function Chart({ lines, range, format, height = 180, onScrub, label, yRan
 }
 
 /** Helper for readouts */
-export function readoutAt(series: Series, i: number | null, format?: string): { value: string; time: string; t: number } | null {
+export function readoutAt(series: Series, i: number | null, format?: string, words?: Words): { value: string; time: string; t: number } | null {
   const idx = i ?? lastValidIndex(series);
   if (idx < 0) return null;
   const v = series.v[idx];
-  return { value: v === null ? '–' : formatValue(v, format).text, time: fmtDayTime(series.t[idx]), t: series.t[idx] };
+  return { value: v === null ? '–' : formatReading(v, { format, digital: !!series.digital, words }), time: fmtDayTime(series.t[idx]), t: series.t[idx] };
 }
 
 export function lastValidIndex(s: Series): number {

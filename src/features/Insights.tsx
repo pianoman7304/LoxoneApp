@@ -28,6 +28,7 @@ export function Insights() {
   const [range, setRange] = useState<RangeKey>(() => load('lox.range', '24H'));
   const [group, setGroup] = useState<SeriesGroup>(() => load('lox.group', 'temperature'));
   const [shared, setShared] = useState(true); // one scale per quantity by default: cards of one quantity are comparable at a glance
+  const [showTarget, setShowTarget] = useState(true); // one "Target" toggle for the whole tab (P1-2)
   const [compare, setCompare] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(null);
@@ -83,6 +84,7 @@ export function Insights() {
       {roomGroup && items.length > 1 && (
         <div className="insight-tools" role="group" aria-label="Chart options">
           <button className="pill-btn" aria-pressed={shared} onClick={() => setShared((s) => !s)} data-testid="shared-y">Shared scale</button>
+          {items.some((i) => i.target) && <button className="pill-btn" aria-pressed={showTarget} onClick={() => setShowTarget((t) => !t)} data-testid="target-toggle">Target</button>}
           <button className="pill-btn" aria-pressed={compare} onClick={() => { setCompare((c) => !c); setPicked([]); }} data-testid="compare-toggle">Compare</button>
           {compare && <span className="note">Tick up to {COMPARE_MAX} rooms in the table</span>}
         </div>
@@ -100,7 +102,7 @@ export function Insights() {
           {roomGroup && <OverviewTable items={items} hiddenKeys={empties} compare={compare} selected={picked} onToggle={toggle} onOpen={openCard} range={range} />}
           <div className="chart-grid" data-testid="insight-grid">
             {items.map((it) => (
-              <ChartCard key={it.id} hidden={!!empties[it.desc.key]} id={`card-${it.id}`} desc={it.desc} target={it.target} range={range} link={`/device/${it.desc.controlUuid}`} title={it.title} yRange={outdoor(it) ? null : yRange}
+              <ChartCard key={it.id} hidden={!!empties[it.desc.key]} id={`card-${it.id}`} desc={it.desc} target={showTarget ? it.target : undefined} range={range} link={`/device/${it.desc.controlUuid}`} title={it.title} yRange={outdoor(it) ? null : yRange}
                 colorIndex={0} onResult={onResult} highlight={open === it.id} />
             ))}
           </div>

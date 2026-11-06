@@ -1,5 +1,5 @@
 /** Pure helpers for the chart: x/y ranges, tick precision, aligned data, summaries. No DOM, no uPlot. */
-import { formatValue } from '../loxone/format';
+import { type NowView, type Words, fmtSpan, formatReading, onTime, timeWeightedMean } from './readout';
 import { type Series, resampleOn, unionTimes } from '../loxone/rollup';
 
 export interface ChartLine {
@@ -120,17 +120,33 @@ export function yTickLabels(vals: (number | null)[], digits: number, digital = f
 
 export interface ChartSummary { now?: number; min?: number; max?: number; avg?: number; text: string }
 
-/** One-line text for assistive technology and the note under the chart. */
-export function chartSummary(s: Series, label: string, rangeLabel: string, format?: string): ChartSummary {
+export interface SummaryOptions {
+  /** the card's ONE "now" (P0-2); without it the last point counts as "now" */
+  now?: NowView | null;
+  /** the series is still being collected on this device: no min / max / average (they would describe minutes, not the range) */
+  collecting?: { since?: string } | null;
+  words?: Words;
+}
+
+/** One-line text for assistive technology and the note under the chart. Its "now" is the header's "now" (same NowView). */
+export function chartSummary(s: Series, label: string, rangeLabel: string, format?: string, o: SummaryOptions = {}): ChartSummary {
   const vals = s.v.filter((v): v is number => v !== null && Number.isFinite(v));
   if (vals.length === 0) return { text: `${label}: no data in the last ${rangeLabel}.` };
   const lo = Math.min(...(s.min ? s.min.filter((v): v is number => v !== null) : vals));
   const hi = Math.max(...(s.max ? s.max.filter((v): v is number => v !== null) : vals));
-  const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
-  const now = vals[vals.length - 1];
-  const f = (v: number) => formatValue(v, format).text;
-  if (s.digital) return { now, min: lo, max: hi, avg, text: `${label} over ${rangeLabel}: ${now >= 0.5 ? 'on' : 'off'} now, ${vals.filter((v) => v >= 0.5).length} of ${vals.length} points on.` };
-  return { now, min: lo, max: hi, avg, text: `${label} over ${rangeLabel}: now ${f(now)}, min ${f(lo)}, max ${f(hi)}, average ${f(avg)}.` };
+  const avg = timeWeightedMean(s) ?? vals[vals.length - 1];
+  const last = vals[vals.length - 1];
+  const digital = !!s.digital;
+  const f = (v: number) => formatReading(v, { format, digital, words: o.words });
+  const nv = o.now ?? { value: f(last), stamp: 'now', live: true, raw: last };
+  const nowText = nv.live ? `now ${nv.value}` : `latest ${nv.value} at ${nv.stamp}`;
+  if (o.collecting) return { now: nv.raw, text: `${label}: collecting${o.collecting.since ? ` since ${o.collecting.since}` : ''} · ${nowText}.` };
+  if (digital) {
+    const { on, covered } = onTime(s);
+    const word = (o.words ?? ['On', 'Off'])[0].toLowerCase();
+    return { now: nv.raw, min: lo, max: hi, avg, text: `${label} over ${rangeLabel}: ${nowText}${covered > 0 ? `, ${word} for ${fmtSpan(on)} in ${rangeLabel}` : ''}.` };
+  }
+  return { now: nv.raw, min: lo, max: hi, avg, text: `${label} over ${rangeLabel}: ${nowText}, min ${f(lo)}, max ${f(hi)}, average ${f(avg)}.` };
 }
 
 /** "now" when the last point is live, otherwise its clock time (F20). */
@@ -138,3 +154,5 @@ export function lastPointLabel(lastT: number | undefined, to: number, fmt: (t: n
   if (lastT === undefined) return '';
   return to - lastT <= 300 ? 'now' : fmt(lastT);
 }
+
+export { fmtSpan };
