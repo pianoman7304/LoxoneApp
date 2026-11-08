@@ -2,7 +2,7 @@
 //! The webview never persists the token itself; it asks these commands. On other platforms the
 //! commands return an error and the app keeps the token in memory only.
 
-const SERVICE: &str = "ch.wyrsch.loxonehome";
+const SERVICE: &str = "ch.wyrs.loxonehome";
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod imp {

@@ -1,6 +1,6 @@
 name: loxone-app
 options:
-  bundleIdPrefix: ch.wyrsch.loxonehome
+  bundleIdPrefix: ch.wyrs.loxonehome
   deploymentTarget:
     iOS: 15.0
 fileGroups: [../../src]
@@ -11,7 +11,7 @@ settingGroups:
   app:
     base:
       PRODUCT_NAME: Loxone Home
-      PRODUCT_BUNDLE_IDENTIFIER: ch.wyrsch.loxonehome
+      PRODUCT_BUNDLE_IDENTIFIER: ch.wyrs.loxonehome
 targetTemplates:
   app:
     type: application
