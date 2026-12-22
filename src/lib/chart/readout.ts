@@ -2,8 +2,8 @@
  * Pure helpers for the numbers a chart card prints: ONE "now" (header and summary share it), words for digital values,
  * a time-weighted average and "on for 3 h 10 min". No DOM. (P0-2, P1-1)
  */
-import { formatValue } from '../loxone/format';
-import type { Series } from '../loxone/rollup';
+import { formatValue } from '@bramasole/core/loxone/format';
+import type { Series } from '@bramasole/core/loxone/rollup';
 
 export type Words = [on: string, off: string];
 

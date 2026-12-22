@@ -6,10 +6,10 @@ import { makeReader, stateUuidsOf } from '../../app/reader';
 import { stateStore, useStateVersion } from '../../app/stateStore';
 import { CommandButton, PendingNote, type CommandApi } from '../../components/CommandButton';
 import { Icon } from '../../components/Icon';
-import { Commands } from '../../lib/loxone/commands';
-import { activeMoodIds, moodsOf } from '../../lib/loxone/controls';
-import type { LoxControl } from '../../lib/loxone/structure';
-import { parseJsonObject } from '../../lib/loxone/json';
+import { Commands } from '@bramasole/core/loxone/commands';
+import { activeMoodIds, moodsOf } from '@bramasole/core/loxone/controls';
+import type { LoxControl } from '@bramasole/core/loxone/structure';
+import { parseJsonObject } from '@bramasole/core/loxone/json';
 
 /** One light circuit of a LightControllerV2 (a sub control: Dimmer or Switch). */
 function Circuit({ parent, sub, label, disabled }: { parent: LoxControl; sub: LoxControl; label: string; disabled: boolean }) {

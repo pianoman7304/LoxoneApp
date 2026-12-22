@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { LEVELS, parseRooms } from '../../src/lib/house/rooms';
+import { LEVELS, parseRooms } from '@bramasole/core/house/rooms';
 
 /** Reads only the JSON chunk of the GLB (12-byte header + chunk 0); the 3D pipeline owns these files. */
 function glbJson(file: string): any {

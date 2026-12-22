@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryKV } from '../../src/app/kv';
 import { STORAGE_BUDGET_BYTES, StatsRepository, hourKeyOf } from '../../src/app/stats/repository';
-import { rollupTimeWeighted, rollupWith } from '../../src/lib/loxone/rollup';
-import { describeLocalSeries, gapThresholdSec } from '../../src/lib/loxone/statistics';
-import { addLocalDays, startOfLocalDay } from '../../src/lib/loxone/tz';
-import type { LoxControl } from '../../src/lib/loxone/structure';
+import { rollupTimeWeighted, rollupWith } from '@bramasole/core/loxone/rollup';
+import { describeLocalSeries, gapThresholdSec } from '@bramasole/core/loxone/statistics';
+import { addLocalDays, startOfLocalDay } from '@bramasole/core/loxone/tz';
+import type { LoxControl } from '@bramasole/core/loxone/structure';
 
 const ZRH = 'Europe/Zurich';
 const utc = (y: number, m: number, d: number, h = 0, mi = 0) => Date.UTC(y, m - 1, d, h, mi) / 1000;

@@ -1,4 +1,4 @@
-import type { IconName } from '../lib/loxone/controls';
+import type { IconName } from '@bramasole/core/loxone/controls';
 
 export type UiIcon = IconName | 'rooms' | 'insights' | 'house' | 'search' | 'chevron' | 'back' | 'settings' | 'alert' | 'check' | 'power' | 'refresh' | 'up' | 'down' | 'stop' | 'plus' | 'minus' | 'lock' | 'clock' | 'flame' | 'snow' | 'more' | 'list' | 'cube' | 'map' | 'reset' | 'zoomin' | 'zoomout';
 

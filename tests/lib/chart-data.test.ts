@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { MemoryKV } from '../../src/app/kv';
 import { StatsRepository } from '../../src/app/stats/repository';
 import { buildChartData, chartSummary, isolatedPoints, lastPointLabel, xRangeOf, yIncrs, yRangeOf, yTickLabels } from '../../src/lib/chart/chartData';
-import { describeLocalSeries } from '../../src/lib/loxone/statistics';
-import type { LoxControl } from '../../src/lib/loxone/structure';
+import { describeLocalSeries } from '@bramasole/core/loxone/statistics';
+import type { LoxControl } from '@bramasole/core/loxone/structure';
 
 const NOW = 1_800_000_000;
 const irc: LoxControl = { uuidAction: 'i1', name: 'Raumregler Bad', type: 'IRoomControllerV2', states: { tempActual: 'a', tempTarget: 't', humidityActual: 'h' } };

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { askConfirm, CONFIRM_TIMEOUT_MS, useConfirmPrompt } from '../../src/app/confirm';
-import { confirmationFor, isGarageName, isOpenerName } from '../../src/lib/loxone/confirmRules';
-import type { LoxControl } from '../../src/lib/loxone/structure';
+import { confirmationFor, isGarageName, isOpenerName } from '@bramasole/core/loxone/confirmRules';
+import type { LoxControl } from '@bramasole/core/loxone/structure';
 
 const c = (type: string, name: string, isSecured = false): LoxControl => ({ uuidAction: `u-${name}`, name, type, isSecured, states: {} });
 

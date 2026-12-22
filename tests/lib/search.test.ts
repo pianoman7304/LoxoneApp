@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { humanKind, searchModel, termScore } from '../../src/lib/loxone/search';
-import { StructureModel, type LoxControl } from '../../src/lib/loxone/structure';
+import { humanKind, searchModel, termScore } from '@bramasole/core/loxone/search';
+import { StructureModel, type LoxControl } from '@bramasole/core/loxone/structure';
 
 const c = (uuid: string, name: string, type: string, room?: string, extra: Partial<LoxControl> = {}): LoxControl => ({ uuidAction: uuid, name, type, room, ...extra });
 const model = new StructureModel({

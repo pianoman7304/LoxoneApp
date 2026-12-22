@@ -3,8 +3,8 @@
  * Never sends control commands (LOX_READONLY is forced on). Never prints the password or token.
  */
 import { loadEnvLocal } from './env';
-import { NodeTransport } from '../tools/shared/nodeTransport';
-import { MiniserverSession, MiniserverStatisticsClient, StructureModel, describeStatistics, resolveRemote, type Target } from '../src/lib/loxone';
+import { NodeTransport } from '@bramasole/core/node/nodeTransport';
+import { MiniserverSession, MiniserverStatisticsClient, StructureModel, describeStatistics, resolveRemote, type Target } from '@bramasole/core/loxone';
 
 if (!loadEnvLocal()) {
   console.error('e2e:real: .env.local not found.\nCopy .env.example to .env.local and fill in LOX_HOST, LOX_USER, LOX_PASSWORD (optional LOX_SERIAL).');

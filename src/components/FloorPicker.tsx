@@ -1,4 +1,4 @@
-import { FLOOR_DEFS, type FloorId } from '../lib/loxone/floors';
+import { FLOOR_DEFS, type FloorId } from '@bramasole/core/loxone/floors';
 
 const OPTIONS = FLOOR_DEFS.filter((f) => f.id !== 'OTHER');
 

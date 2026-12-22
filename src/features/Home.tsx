@@ -8,14 +8,14 @@ import { Confirm } from '../components/Confirm';
 import { DeviceCard } from '../components/DeviceCard';
 import { Icon, type UiIcon } from '../components/Icon';
 import { PageHead } from '../components/PageHead';
-import { isContactSensor, openingsOf, windowsOpen } from '../lib/loxone/openings';
-import { MOOD_ALL_OFF, MOOD_ALL_ON, isLightControl } from '../lib/loxone/commands';
-import { describeControl, isKnown, isLightOn, moodsOf, activeMoodIds, parseJsonArray } from '../lib/loxone/controls';
-import { formatValue } from '../lib/loxone/format';
-import { guessFloor } from '../lib/loxone/floors';
-import { displayRoomName } from '../lib/house/names';
-import { houseAlerts } from '../lib/loxone/summary';
-import type { LoxControl, StructureModel } from '../lib/loxone/structure';
+import { isContactSensor, openingsOf, windowsOpen } from '@bramasole/core/loxone/openings';
+import { MOOD_ALL_OFF, MOOD_ALL_ON, isLightControl } from '@bramasole/core/loxone/commands';
+import { describeControl, isKnown, isLightOn, moodsOf, activeMoodIds, parseJsonArray } from '@bramasole/core/loxone/controls';
+import { formatValue } from '@bramasole/core/loxone/format';
+import { guessFloor } from '@bramasole/core/loxone/floors';
+import { displayRoomName } from '@bramasole/core/house/names';
+import { houseAlerts } from '@bramasole/core/loxone/summary';
+import type { LoxControl, StructureModel } from '@bramasole/core/loxone/structure';
 
 function Chip({ icon, label, value, tone, to, stale }: { icon: UiIcon; label: string; value: string; tone?: string; to?: string; stale?: boolean }) {
   // offline (P1-6): the tile is dimmed and carries a clock glyph: it shows the last known value, not a live one

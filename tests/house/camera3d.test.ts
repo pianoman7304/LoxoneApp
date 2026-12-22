@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fitLevel, projectPoint, projectedExtent } from '../../src/lib/house/camera3d';
-import { layoutLabels, screenArea } from '../../src/lib/house/labels3d';
+import { fitLevel, projectPoint, projectedExtent } from '@bramasole/core/house/camera3d';
+import { layoutLabels, screenArea } from '@bramasole/core/house/labels3d';
 
 const EG = { minX: 0, maxX: 21, minZ: 0, maxZ: 12 };
 const base = { bbox: EG, floorY: 0, height: 2.6, fovDeg: 35 };

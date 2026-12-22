@@ -11,11 +11,11 @@ import { CommandButton, PendingNote, useCommand } from '../components/CommandBut
 import { Icon } from '../components/Icon';
 import { PageHead } from '../components/PageHead';
 import type { RangeKey } from '../app/stats/repository';
-import { displayRoomName } from '../lib/house/names';
-import { Commands } from '../lib/loxone/commands';
-import { deviceCharts, quantityLabel } from '../lib/loxone/insights';
-import { kindLabel } from '../lib/loxone/kinds';
-import type { LoxControl } from '../lib/loxone/structure';
+import { displayRoomName } from '@bramasole/core/house/names';
+import { Commands } from '@bramasole/core/loxone/commands';
+import { deviceCharts, quantityLabel } from '@bramasole/core/loxone/insights';
+import { kindLabel } from '@bramasole/core/loxone/kinds';
+import type { LoxControl } from '@bramasole/core/loxone/structure';
 import { HistoryTimeline } from './History';
 import { AlarmPanel } from './device/Alarm';
 import { BlindPanel } from './device/Blind';

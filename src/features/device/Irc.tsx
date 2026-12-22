@@ -5,12 +5,12 @@ import { stateUuidsOf, makeReader } from '../../app/reader';
 import { useStateVersion } from '../../app/stateStore';
 import { CommandButton, PendingNote, type CommandApi } from '../../components/CommandButton';
 import { Icon } from '../../components/Icon';
-import { Commands, IRC_STEP } from '../../lib/loxone/commands';
-import { formatValue } from '../../lib/loxone/format';
-import { IRC_MODES, activeTimer, formatRemaining, ircTimerModes, ircView, overrideDurations } from '../../lib/loxone/irc';
-import { StepAccumulator } from '../../lib/loxone/stepper';
-import { unixToLoxLocal } from '../../lib/loxone/tz';
-import type { LoxControl } from '../../lib/loxone/structure';
+import { Commands, IRC_STEP } from '@bramasole/core/loxone/commands';
+import { formatValue } from '@bramasole/core/loxone/format';
+import { IRC_MODES, activeTimer, formatRemaining, ircTimerModes, ircView, overrideDurations } from '@bramasole/core/loxone/irc';
+import { StepAccumulator } from '@bramasole/core/loxone/stepper';
+import { unixToLoxLocal } from '@bramasole/core/loxone/tz';
+import type { LoxControl } from '@bramasole/core/loxone/structure';
 import { useNow } from './common';
 import { fmtTime } from '../../lib/format/locale';
 

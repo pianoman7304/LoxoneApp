@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { formatDigits, formatValue, unitOf } from '../../src/lib/loxone/format';
-import { Commands, allLightsOffCommands, isLightControl } from '../../src/lib/loxone/commands';
-import type { LoxCategory, LoxControl } from '../../src/lib/loxone/structure';
-import { groupByFloor, guessFloor } from '../../src/lib/loxone/floors';
+import { formatDigits, formatValue, unitOf } from '@bramasole/core/loxone/format';
+import { Commands, allLightsOffCommands, isLightControl } from '@bramasole/core/loxone/commands';
+import type { LoxCategory, LoxControl } from '@bramasole/core/loxone/structure';
+import { groupByFloor, guessFloor } from '@bramasole/core/loxone/floors';
 
 describe('printf formatting from details.format', () => {
   const cases: [number, string, string][] = [
@@ -97,8 +97,8 @@ describe('floors', () => {
   });
 });
 
-import { confirmationFor, isOpenerName } from '../../src/lib/loxone/controls';
-import type { LoxControl as LC } from '../../src/lib/loxone/structure';
+import { confirmationFor, isOpenerName } from '@bramasole/core/loxone/controls';
+import type { LoxControl as LC } from '@bramasole/core/loxone/structure';
 describe('confirmationFor (P0-3)', () => {
   const c = (type: string, name: string, isSecured = false) => ({ uuidAction: 'u', name, type, isSecured }) as LC;
   it('confirms opening a gate and a door pulse, and disarming, unless the control is secured', () => {

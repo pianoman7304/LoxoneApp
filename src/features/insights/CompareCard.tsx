@@ -5,9 +5,9 @@ import type { RangeKey, SeriesResult } from '../../app/stats/repository';
 import { Chart } from '../../components/Chart';
 import { useLiveValues } from '../../components/ChartCard';
 import type { ChartLine } from '../../lib/chart/chartData';
-import { formatValue } from '../../lib/loxone/format';
-import type { InsightItem } from '../../lib/loxone/insights';
-import { gapThresholdSec } from '../../lib/loxone/statistics';
+import { formatValue } from '@bramasole/core/loxone/format';
+import type { InsightItem } from '@bramasole/core/loxone/insights';
+import { gapThresholdSec } from '@bramasole/core/loxone/statistics';
 
 const COLORS = ['chart-1', 'chart-2', 'chart-3', 'chart-4'];
 

@@ -2,11 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Spark } from '../../components/Spark';
 import { Icon } from '../../components/Icon';
 import { isCollecting, lastValueIndex } from '../../lib/chart/chartData';
-import type { Series } from '../../lib/loxone/rollup';
+import type { Series } from '@bramasole/core/loxone/rollup';
 import { useSeries, useLiveValues } from '../../components/ChartCard';
 import type { RangeKey } from '../../app/stats/repository';
-import { formatValue } from '../../lib/loxone/format';
-import { type InsightItem, seriesExtent } from '../../lib/loxone/insights';
+import { formatValue } from '@bramasole/core/loxone/format';
+import { type InsightItem, seriesExtent } from '@bramasole/core/loxone/insights';
 
 type SortKey = 'room' | 'now' | 'spread';
 const lastValue = (s: Series): number | undefined => { const i = lastValueIndex(s.v); return i < 0 ? undefined : s.v[i] ?? undefined; };

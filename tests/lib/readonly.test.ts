@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ReadOnlyError, assertCommandAllowed, isCommandAllowed } from '../../src/lib/loxone/readonly';
+import { ReadOnlyError, assertCommandAllowed, isCommandAllowed } from '@bramasole/core/loxone/readonly';
 
 const U = '0b2c3d4e-0123-4567-ffff0123456789ab';
 

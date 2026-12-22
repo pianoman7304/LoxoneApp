@@ -2,14 +2,14 @@ import { useNavigate } from 'react-router-dom';
 import { useApp } from '../app/appStore';
 import { connection } from '../app/connection';
 import { PageHead } from '../components/PageHead';
-import { validUntilToDate } from '../lib/loxone/auth';
+import { validUntilToDate } from '@bramasole/core/loxone/auth';
 import { useHouseMapping, setFloor } from '../app/house';
 import { FloorPicker } from '../components/FloorPicker';
-import { resolveFloor } from '../lib/loxone/floors';
-import { isValidTimeZone } from '../lib/loxone/tz';
-import { fencFallbackAllowed } from '../lib/loxone/session';
+import { resolveFloor } from '@bramasole/core/loxone/floors';
+import { isValidTimeZone } from '@bramasole/core/loxone/tz';
+import { fencFallbackAllowed } from '@bramasole/core/loxone/session';
 import { fmtDate } from '../lib/format/locale';
-import { displayRoomName } from '../lib/house/names';
+import { displayRoomName } from '@bramasole/core/house/names';
 
 const TOKEN_EXCHANGE = {
   encrypted: 'encrypted',

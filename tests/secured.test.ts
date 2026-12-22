@@ -2,8 +2,8 @@ import crypto from 'node:crypto';
 import net from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startMock, type MockServer } from '../tools/mock-miniserver/server';
-import { NodeTransport } from '../tools/shared/nodeTransport';
-import { MiniserverSession, fencFallbackAllowed, isPrivateLanHost, StructureModel, VisuPasswordError, ReadOnlyError, computeVisuHash, isCommandAllowed } from '../src/lib/loxone';
+import { NodeTransport } from '@bramasole/core/node/nodeTransport';
+import { MiniserverSession, fencFallbackAllowed, isPrivateLanHost, StructureModel, VisuPasswordError, ReadOnlyError, computeVisuHash, isCommandAllowed } from '@bramasole/core/loxone';
 
 const waitFor = async (fn: () => boolean, ms = 8000) => {
   const t0 = Date.now();

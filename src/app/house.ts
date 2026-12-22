@@ -1,8 +1,8 @@
 import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
-import { type FloorId, groupByFloor, unassignedRooms } from '../lib/loxone/floors';
-import { computeMapping, effectiveLoxFor, loxLevels, type LoxRoomRef, type MappingEntry } from '../lib/house/mapping';
-import { loadRooms, type ModelRoom } from '../lib/house/rooms';
+import { type FloorId, groupByFloor, unassignedRooms } from '@bramasole/core/loxone/floors';
+import { computeMapping, effectiveLoxFor, loxLevels, type LoxRoomRef, type MappingEntry } from '@bramasole/core/house/mapping';
+import { loadRooms, type ModelRoom } from '@bramasole/core/house/rooms';
 import { useApp } from './appStore';
 
 interface HouseRoomsState { rooms: ModelRoom[] | null; error: string | null; loading: boolean; load(): Promise<void> }

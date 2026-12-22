@@ -1,5 +1,5 @@
 import { coverageSec, lastValueIndex } from '../lib/chart/chartData';
-import type { Series } from '../lib/loxone/rollup';
+import type { Series } from '@bramasole/core/loxone/rollup';
 
 /** Below this share of the window a sparkline is drawn dotted ("collecting"): 40 s of data must not look like 24 h (R3-05). */
 export const SPARK_MIN_COVERAGE = 0.1;

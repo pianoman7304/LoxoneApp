@@ -1,8 +1,8 @@
 import {
   type Bucket, type Sample, type Series, FIVE_MIN, HOUR, bucketsToSeries, downsample, extendToNow, mergeSeries, rollup, rollupBuckets, rollupTimeWeighted, rollupWith, samplesToSeries, withGaps,
-} from '../../lib/loxone/rollup';
-import { type MiniserverStatisticsClient, type Resolution, type SeriesDescriptor, gapThresholdSec, monthKeyIsPast, monthsBetween, toSamples } from '../../lib/loxone/statistics';
-import { DEFAULT_MINISERVER_TZ, addLocalDays, startOfLocalDay, startOfLocalMonth } from '../../lib/loxone/tz';
+} from '@bramasole/core/loxone/rollup';
+import { type MiniserverStatisticsClient, type Resolution, type SeriesDescriptor, gapThresholdSec, monthKeyIsPast, monthsBetween, toSamples } from '@bramasole/core/loxone/statistics';
+import { DEFAULT_MINISERVER_TZ, addLocalDays, startOfLocalDay, startOfLocalMonth } from '@bramasole/core/loxone/tz';
 import type { KV } from '../kv';
 
 export type RangeKey = '1H' | '24H' | '7D' | '30D' | '1Y';

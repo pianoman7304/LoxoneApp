@@ -1,6 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
-import type { HttpResult, LoxSocket, SocketHandlers, Target, Transport } from '../loxone/transport';
-import { WS_PATH, WS_PROTOCOL, targetUrl } from '../loxone/transport';
+import type { HttpResult, LoxSocket, SocketHandlers, Target, Transport } from '@bramasole/core/loxone/transport';
+import { WS_PATH, WS_PROTOCOL, targetUrl } from '@bramasole/core/loxone/transport';
 
 type WsEvent =
   | { type: 'open' }

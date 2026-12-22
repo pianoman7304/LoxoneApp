@@ -4,12 +4,12 @@ import { useApp } from '../app/appStore';
 import { useRoomSummary } from '../app/hooks';
 import { DeviceCard } from '../components/DeviceCard';
 import { useFloors, useHouseMapping, useHouseRoomsStore } from '../app/house';
-import { displayRoomName } from '../lib/house/names';
+import { displayRoomName } from '@bramasole/core/house/names';
 import { AssignFloorsSheet } from '../components/AssignFloorsSheet';
 import { Icon } from '../components/Icon';
 import { PageHead } from '../components/PageHead';
-import type { RoomSummary } from '../lib/loxone/summary';
-import type { LoxRoom } from '../lib/loxone/structure';
+import type { RoomSummary } from '@bramasole/core/loxone/summary';
+import type { LoxRoom } from '@bramasole/core/loxone/structure';
 
 export function SummaryChips({ s }: { s: RoomSummary }) {
   return (

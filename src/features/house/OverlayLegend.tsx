@@ -1,4 +1,4 @@
-import { type HouseMode, legendFor } from '../../lib/house/overlay';
+import { type HouseMode, legendFor } from '@bramasole/core/house/overlay';
 import { TINT_VAR } from './useHouse';
 
 /** Legend inside the stage (a one-line chip row at the bottom): every swatch has text, nothing relies on colour alone. */

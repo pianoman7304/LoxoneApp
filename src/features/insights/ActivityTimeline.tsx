@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSeries } from '../../components/ChartCard';
 import type { RangeKey } from '../../app/stats/repository';
-import type { Series } from '../../lib/loxone/rollup';
-import { type ActivityLane, type ActivityRoom, isEmptySeries } from '../../lib/loxone/insights';
+import type { Series } from '@bramasole/core/loxone/rollup';
+import { type ActivityLane, type ActivityRoom, isEmptySeries } from '@bramasole/core/loxone/insights';
 import { fmtDayMonth, fmtTime, fmtWeekday } from '../../lib/format/locale';
 
 export interface Segment { x0: number; x1: number; a: number }

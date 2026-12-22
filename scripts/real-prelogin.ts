@@ -4,10 +4,10 @@
  *   "needs-login / Sign in required". Never reads LOX_PASSWORD, never sends a control command, never prints serials.
  */
 import { loadEnvLocal } from './env';
-import { NodeTransport } from '../tools/shared/nodeTransport';
+import { NodeTransport } from '@bramasole/core/node/nodeTransport';
 import {
   FrameParser, MiniserverSession, buildKeyExchange, hexDecode, newSessionCipher, parseKey2, parseLL, parseRsaPublicKey, type Target,
-} from '../src/lib/loxone';
+} from '@bramasole/core/loxone';
 
 if (!loadEnvLocal()) { console.error('real:prelogin: .env.local not found'); process.exit(2); }
 const { LOX_HOST, LOX_USER } = process.env;

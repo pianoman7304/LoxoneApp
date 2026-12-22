@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { absoluteBand, co2Band, computeOverlay, humidityBand, legendFor, levelSummary, needsMappingOnboarding, relativeBand, summaryLine, type HouseMode } from '../../src/lib/house/overlay';
-import type { StateReader } from '../../src/lib/loxone/controls';
-import { StructureModel, type LoxControl } from '../../src/lib/loxone/structure';
+import { absoluteBand, co2Band, computeOverlay, humidityBand, legendFor, levelSummary, needsMappingOnboarding, relativeBand, summaryLine, type HouseMode } from '@bramasole/core/house/overlay';
+import type { StateReader } from '@bramasole/core/loxone/controls';
+import { StructureModel, type LoxControl } from '@bramasole/core/loxone/structure';
 
 const room = (uuid: string, name: string) => ({ uuid, name });
 const ctl = (uuid: string, name: string, type: string, roomId: string, states: Record<string, string> = {}, extra: Partial<LoxControl> = {}): LoxControl =>

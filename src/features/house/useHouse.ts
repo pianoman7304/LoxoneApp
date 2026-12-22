@@ -3,11 +3,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../../app/appStore';
 import { useHouseMapping } from '../../app/house';
 import { useDerived, useStatesReady } from '../../app/hooks';
-import { type Capabilities, type Renderer, decideRenderer, detectCapabilities } from '../../lib/house/capability';
-import type { LoxRoomRef } from '../../lib/house/mapping';
-import { type HouseMode, type RoomOverlay, computeOverlay } from '../../lib/house/overlay';
-import { displayRoomName } from '../../lib/house/names';
-import type { Level, ModelRoom } from '../../lib/house/rooms';
+import { type Capabilities, type Renderer, decideRenderer, detectCapabilities } from '@bramasole/core/house/capability';
+import type { LoxRoomRef } from '@bramasole/core/house/mapping';
+import { type HouseMode, type RoomOverlay, computeOverlay } from '@bramasole/core/house/overlay';
+import { displayRoomName } from '@bramasole/core/house/names';
+import type { Level, ModelRoom } from '@bramasole/core/house/rooms';
 
 export const TINT_VAR: Record<string, string> = {
   good: '--tint-good', fine: '--tint-fine', on: '--tint-on', cold: '--tint-cold', warm: '--tint-warm', neutral: '--tint-neutral', 'band-1': '--tint-band-1', 'band-2': '--tint-band-2', 'band-3': '--tint-band-3',

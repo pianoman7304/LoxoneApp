@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 import { useApp } from '../../app/appStore';
 import { stateStore, useStateVersion } from '../../app/stateStore';
 import { CommandButton, PendingNote, type CommandApi } from '../../components/CommandButton';
-import type { LoxControl } from '../../lib/loxone/structure';
-import { formatRemaining } from '../../lib/loxone/irc';
+import type { LoxControl } from '@bramasole/core/loxone/structure';
+import { formatRemaining } from '@bramasole/core/loxone/irc';
 import { useNow } from './common';
 
 /**

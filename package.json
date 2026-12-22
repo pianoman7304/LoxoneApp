@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "dev": "vite",
     "dev:all": "tsx scripts/dev-all.ts",
@@ -35,6 +38,7 @@
     "dev:lan": "DEV_LAN=1 BRIDGE_ORIGINS=https://$(ipconfig getifaddr en0):5173,https://$(scutil --get LocalHostName).local:5173 tsx scripts/dev-all.ts"
   },
   "dependencies": {
+    "@bramasole/core": "*",
     "@react-three/drei": "10.7.9",
     "@react-three/fiber": "9.8.2",
     "@tauri-apps/api": "^2.12.4",

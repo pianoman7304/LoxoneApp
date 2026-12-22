@@ -3,7 +3,7 @@ import { MemoryKV } from '../src/app/kv';
 import { StateStore } from '../src/app/stateStore';
 import { SampleCollector } from '../src/app/stats/collector';
 import { StatsRepository } from '../src/app/stats/repository';
-import { StructureModel, describeLocalSeries, describeSeries } from '../src/lib/loxone';
+import { StructureModel, describeLocalSeries, describeSeries } from '@bramasole/core/loxone';
 import { buildFixture } from '../tools/mock-miniserver/fixture';
 
 const fixture = buildFixture();

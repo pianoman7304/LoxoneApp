@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef } from 'react';
 import uPlot from 'uplot';
 import { type ChartLine, buildChartData, lastValueIndex, markedPoints, xRangeOf, yIncrs, yRangeOf, yTickLabels } from '../lib/chart/chartData';
-import { formatDigits } from '../lib/loxone/format';
+import { formatDigits } from '@bramasole/core/loxone/format';
 import { type Words, formatReading } from '../lib/chart/readout';
 import { useThemeVersion } from '../lib/themeVersion';
 import { axisTimeLabels, fmtDayTime } from '../lib/format/locale';
-import type { Series } from '../lib/loxone/rollup';
-import type { ReferenceBand } from '../lib/loxone/statistics';
+import type { Series } from '@bramasole/core/loxone/rollup';
+import type { ReferenceBand } from '@bramasole/core/loxone/statistics';
 
 export interface ChartProps {
   /** the primary line first; further lines are setpoint overlays (dashed) or compare lines */

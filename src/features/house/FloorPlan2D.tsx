@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ICON_PATHS } from '../../components/Icon';
-import type { Badge, HouseMode, RoomOverlay } from '../../lib/house/overlay';
-import { boundsOf, pickPolygon } from '../../lib/house/geometry';
-import { type LabelFit, fitLabel } from '../../lib/house/labelFit';
-import { type Level, type ModelRoom, levelViewBox, planUrl, polygonPath } from '../../lib/house/rooms';
+import type { Badge, HouseMode, RoomOverlay } from '@bramasole/core/house/overlay';
+import { boundsOf, pickPolygon } from '@bramasole/core/house/geometry';
+import { type LabelFit, fitLabel } from '@bramasole/core/house/labelFit';
+import { type Level, type ModelRoom, levelViewBox, planUrl, polygonPath } from '@bramasole/core/house/rooms';
 import { measureText } from '../../lib/text';
 import { TINT_VAR, planOrder, roomFill, usePrefersReducedMotion } from './useHouse';
 

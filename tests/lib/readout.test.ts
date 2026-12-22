@@ -3,9 +3,9 @@ import { MemoryKV } from '../../src/app/kv';
 import { StatsRepository } from '../../src/app/stats/repository';
 import { chartSummary } from '../../src/lib/chart/chartData';
 import { digitalWords, fmtSpan, formatReading, nowView, onTime, timeWeightedMean } from '../../src/lib/chart/readout';
-import { extendToNow, type Series } from '../../src/lib/loxone/rollup';
-import { describeLocalSeries } from '../../src/lib/loxone/statistics';
-import type { LoxControl } from '../../src/lib/loxone/structure';
+import { extendToNow, type Series } from '@bramasole/core/loxone/rollup';
+import { describeLocalSeries } from '@bramasole/core/loxone/statistics';
+import type { LoxControl } from '@bramasole/core/loxone/structure';
 
 const clock = (t: number) => `@${t}`;
 const series: Series = { t: [100, 200, 300], v: [20, 21, 22] };

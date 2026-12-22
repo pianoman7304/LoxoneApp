@@ -1,12 +1,12 @@
 import { create } from 'zustand';
 import { createSecretStore, type SecretStore } from '../lib/secrets';
-import type { ConnectionState } from '../lib/loxone/session';
-import type { StoredAuth } from '../lib/loxone/session';
-import { DEFAULT_MINISERVER_TZ } from '../lib/loxone/tz';
-import type { PersistedMap } from '../lib/house/mapping';
-import type { HouseMode } from '../lib/house/overlay';
-import type { FloorId } from '../lib/loxone/floors';
-import type { StructureModel } from '../lib/loxone/structure';
+import type { ConnectionState } from '@bramasole/core/loxone/session';
+import type { StoredAuth } from '@bramasole/core/loxone/session';
+import { DEFAULT_MINISERVER_TZ } from '@bramasole/core/loxone/tz';
+import type { PersistedMap } from '@bramasole/core/house/mapping';
+import type { HouseMode } from '@bramasole/core/house/overlay';
+import type { FloorId } from '@bramasole/core/loxone/floors';
+import type { StructureModel } from '@bramasole/core/loxone/structure';
 
 export interface Profile { host: string; port: number; tls: boolean; user: string; serial?: string; auth: StoredAuth | null }
 export interface Settings {

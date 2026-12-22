@@ -60,7 +60,7 @@ describe('no CDN anywhere (3D assets are served locally, decoders are inline WAS
     expect(fs.readFileSync(path.join(out, 'index.html'), 'utf8')).not.toMatch(/https?:\/\//);
   });
   it('the app code never fetches anything but local models', () => {
-    const files = ['src/features/house/HouseScene.tsx', 'src/lib/house/rooms.ts'];
+    const files = ['src/features/house/HouseScene.tsx', 'packages/core/src/house/rooms.ts'];
     for (const f of files) expect(fs.readFileSync(f, 'utf8')).not.toMatch(/https?:\/\/(?!www\.w3\.org)/);
   });
 });

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startMock, type MockServer } from '../tools/mock-miniserver/server';
-import { NodeTransport } from '../tools/shared/nodeTransport';
-import { addLocalDays, startOfLocalDay, MiniserverSession, type ConnectionState, ReadOnlyError, StructureModel, describeStatistics, MiniserverStatisticsClient } from '../src/lib/loxone';
+import { NodeTransport } from '@bramasole/core/node/nodeTransport';
+import { addLocalDays, startOfLocalDay, MiniserverSession, type ConnectionState, ReadOnlyError, StructureModel, describeStatistics, MiniserverStatisticsClient } from '@bramasole/core/loxone';
 
 let mock: MockServer;
 beforeAll(async () => { mock = await startMock({ port: 0, tick: false }); });

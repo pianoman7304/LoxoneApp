@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isProductionMeter, kwhFormat, lastBucketOpen, selfSufficiency, sumSeries, sumSince } from '../../src/lib/loxone/energy';
+import { isProductionMeter, kwhFormat, lastBucketOpen, selfSufficiency, sumSeries, sumSince } from '@bramasole/core/loxone/energy';
 
 describe('energy (P1-4)', () => {
   it('classifies meters', () => {

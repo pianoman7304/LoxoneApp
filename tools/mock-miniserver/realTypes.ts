@@ -5,8 +5,8 @@
  * really has: no names, no UUIDs, no serial numbers, no IPs, no URLs. `fixtureFromRealTypes` turns that summary back into a
  * mock house (`MOCK_HOUSE=real-types npm run mock`) so that every real type can be rendered and tested without the device.
  */
-import { formatDigits, unitOf } from '../../src/lib/loxone/format';
-import type { LoxControl, LoxStructure } from '../../src/lib/loxone/structure';
+import { formatDigits, unitOf } from '@bramasole/core/loxone/format';
+import type { LoxControl, LoxStructure } from '@bramasole/core/loxone/structure';
 import type { Fixture, StateDef } from './fixture';
 import { uid } from './fixture';
 

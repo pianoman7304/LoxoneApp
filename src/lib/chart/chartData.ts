@@ -1,6 +1,6 @@
 /** Pure helpers for the chart: x/y ranges, tick precision, aligned data, summaries. No DOM, no uPlot. */
 import { type NowView, type Words, fmtSpan, formatReading, onTime, timeWeightedMean } from './readout';
-import { type Series, resampleOn, unionTimes } from '../loxone/rollup';
+import { type Series, resampleOn, unionTimes } from '@bramasole/core/loxone/rollup';
 
 export interface ChartLine {
   series: Series;

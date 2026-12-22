@@ -1,5 +1,5 @@
-import type { StateReader } from '../lib/loxone/controls';
-import type { LoxControl, StructureModel } from '../lib/loxone/structure';
+import type { StateReader } from '@bramasole/core/loxone/controls';
+import type { LoxControl, StructureModel } from '@bramasole/core/loxone/structure';
 import { type StateStore, stateStore } from './stateStore';
 
 export function makeReader(model: StructureModel, store: StateStore = stateStore): StateReader {

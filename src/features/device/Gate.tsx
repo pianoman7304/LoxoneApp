@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 import { useApp } from '../../app/appStore';
 import { stateStore, useStateVersion } from '../../app/stateStore';
 import { CommandButton, PendingNote, type CommandApi } from '../../components/CommandButton';
-import { Commands } from '../../lib/loxone/commands';
-import type { LoxControl } from '../../lib/loxone/structure';
+import { Commands } from '@bramasole/core/loxone/commands';
+import type { LoxControl } from '@bramasole/core/loxone/structure';
 import { PositionBar } from './common';
 
 /** Gate (P0-3): a position bar, Open / Close disabled while the Miniserver prevents them, Stop only while moving. Open is confirmed centrally. */

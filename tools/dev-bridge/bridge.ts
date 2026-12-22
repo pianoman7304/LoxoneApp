@@ -13,10 +13,10 @@
  */
 import http from 'node:http';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
-import { buildHeader } from '../../src/lib/loxone/framing';
-import { isCommandAllowed } from '../../src/lib/loxone/readonly';
-import { NodeTransport } from '../shared/nodeTransport';
-import { WS_PATH, WS_PROTOCOL, targetUrl, type Target } from '../../src/lib/loxone/transport';
+import { buildHeader } from '@bramasole/core/loxone/framing';
+import { isCommandAllowed } from '@bramasole/core/loxone/readonly';
+import { NodeTransport } from '@bramasole/core/node/nodeTransport';
+import { WS_PATH, WS_PROTOCOL, targetUrl, type Target } from '@bramasole/core/loxone/transport';
 
 export interface BridgeOptions {
   port?: number;

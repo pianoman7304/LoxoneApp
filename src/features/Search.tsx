@@ -8,9 +8,9 @@ import { makeReader } from '../app/reader';
 import { stateStore } from '../app/stateStore';
 import { Icon } from '../components/Icon';
 import { PageHead } from '../components/PageHead';
-import { moodsOf } from '../lib/loxone/controls';
-import { searchModel } from '../lib/loxone/search';
-import type { LoxControl } from '../lib/loxone/structure';
+import { moodsOf } from '@bramasole/core/loxone/controls';
+import { searchModel } from '@bramasole/core/loxone/search';
+import type { LoxControl } from '@bramasole/core/loxone/structure';
 
 const QUICK = [['Lights', 'licht'], ['Blinds', 'beschattung'], ['Temperature', 'temperatur'], ['Windows', 'fenster'], ['Energy', 'strom']] as const;
 

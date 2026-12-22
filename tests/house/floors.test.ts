@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { computeMapping, effectiveLoxFor, loxLevels } from '../../src/lib/house/mapping';
-import { parseRooms } from '../../src/lib/house/rooms';
-import { groupByFloor, guessFloor, hintFloor, resolveFloor, unassignedRooms } from '../../src/lib/loxone/floors';
+import { computeMapping, effectiveLoxFor, loxLevels } from '@bramasole/core/house/mapping';
+import { parseRooms } from '@bramasole/core/house/rooms';
+import { groupByFloor, guessFloor, hintFloor, resolveFloor, unassignedRooms } from '@bramasole/core/loxone/floors';
 
 const model = parseRooms(JSON.parse(fs.readFileSync('public/models/bramasole/rooms.json', 'utf8')));
 const names = ['EG Wohnen ', 'Küche', 'Essen', 'Büro/Geräte', 'Eltern', 'Zimmer 1', 'Zimmer 2', 'Bad', 'DU/WC', 'Hallenbad', 'Sauna', 'Technik', 'Garage', 'Waschen', 'Hobbyraum 1', 'Entrée', 'Terrasse', 'Mystery'];

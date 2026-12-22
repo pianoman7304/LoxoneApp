@@ -5,13 +5,13 @@ import { connection } from '../app/connection';
 import { makeReader, stateUuidsOf } from '../app/reader';
 import { useStateVersion } from '../app/stateStore';
 import { type RangeKey, type SeriesResult } from '../app/stats/repository';
-import { formatValue } from '../lib/loxone/format';
-import { type SeriesDescriptor, gapThresholdSec, localValue, referenceBands } from '../lib/loxone/statistics';
+import { formatValue } from '@bramasole/core/loxone/format';
+import { type SeriesDescriptor, gapThresholdSec, localValue, referenceBands } from '@bramasole/core/loxone/statistics';
 import { type ChartLine, chartSummary, coverageSec, isCollecting } from '../lib/chart/chartData';
 import { digitalWords, fmtSpan, nowView } from '../lib/chart/readout';
 import { Chart, readoutAt } from './Chart';
 import { fmtDate, fmtTime } from '../lib/format/locale';
-import { quantityLabel } from '../lib/loxone/insights';
+import { quantityLabel } from '@bramasole/core/loxone/insights';
 
 export const RANGE_KEYS: RangeKey[] = ['1H', '24H', '7D', '30D', '1Y'];
 

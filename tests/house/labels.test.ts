@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { boundsOf, horizontalChord, pickPolygon, pointInPolygon, poleOfInaccessibility, polygonArea } from '../../src/lib/house/geometry';
-import { fitLabel, splitTwoLines } from '../../src/lib/house/labelFit';
-import { displayRoomName, hasShortName, shortRoomName } from '../../src/lib/house/names';
-import { type Pt, parseRooms } from '../../src/lib/house/rooms';
-import { levelViewBox } from '../../src/lib/house/rooms';
+import { boundsOf, horizontalChord, pickPolygon, pointInPolygon, poleOfInaccessibility, polygonArea } from '@bramasole/core/house/geometry';
+import { fitLabel, splitTwoLines } from '@bramasole/core/house/labelFit';
+import { displayRoomName, hasShortName, shortRoomName } from '@bramasole/core/house/names';
+import { type Pt, parseRooms } from '@bramasole/core/house/rooms';
+import { levelViewBox } from '@bramasole/core/house/rooms';
 
 const rooms = parseRooms(JSON.parse(fs.readFileSync('public/models/bramasole/rooms.json', 'utf8')));
 const measure = (t: string) => t.length * 6.8; // 12 px semibold, roughly
@@ -105,7 +105,7 @@ describe('label fit chain (P1-3)', () => {
   });
 });
 
-import { StructureModel } from '../../src/lib/loxone/structure';
+import { StructureModel } from '@bramasole/core/loxone/structure';
 describe('roomLabel (P1-10): one trimmed name for every surface', () => {
   const m = new StructureModel({ lastModified: 'x', rooms: { w: { uuid: 'w', name: 'EG Wohnen ' }, b: { uuid: 'b', name: ' Büro/Geräte' } }, cats: {}, controls: { c1: { uuidAction: 'c1', name: 'Licht', type: 'Switch', room: 'w' }, c2: { uuidAction: 'c2', name: 'Zentral', type: 'Switch' } } });
   it('trims and drops the level prefix; no room gives undefined', () => {
@@ -115,7 +115,7 @@ describe('roomLabel (P1-10): one trimmed name for every surface', () => {
   });
 });
 
-import { chipName } from '../../src/lib/house/names';
+import { chipName } from '@bramasole/core/house/names';
 describe('chipName (P1-7d)', () => {
   it('keeps a name: the plan short form, the first word of a long name, or the name', () => {
     expect(chipName('Essen')).toBe('Essen');

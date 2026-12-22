@@ -1,7 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import WebSocket from 'ws';
-import { type HttpResult, type LoxSocket, type SocketHandlers, type Target, type Transport, WS_PATH, WS_PROTOCOL, targetUrl } from '../../src/lib/loxone/transport';
+import { type HttpResult, type LoxSocket, type SocketHandlers, type Target, type Transport, WS_PATH, WS_PROTOCOL, targetUrl } from '../loxone/transport';
 
 /** Direct Node transport (accepts self-signed certificates: Miniservers on a LAN use them). */
 export class NodeTransport implements Transport {

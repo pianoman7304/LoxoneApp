@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { describeControl, isKnown, type StateReader } from '../../src/lib/loxone/controls';
-import { computeOverlay } from '../../src/lib/house/overlay';
-import { roomSummary } from '../../src/lib/loxone/summary';
-import { StructureModel, type LoxStructure } from '../../src/lib/loxone/structure';
-import type { LoxControl } from '../../src/lib/loxone/structure';
+import { describeControl, isKnown, type StateReader } from '@bramasole/core/loxone/controls';
+import { computeOverlay } from '@bramasole/core/house/overlay';
+import { roomSummary } from '@bramasole/core/loxone/summary';
+import { StructureModel, type LoxStructure } from '@bramasole/core/loxone/structure';
+import type { LoxControl } from '@bramasole/core/loxone/structure';
 
 /** a reader over a plain map; states that are not in the map have no value yet (P0-1) */
 function reader(values: Record<string, number | string>): StateReader {

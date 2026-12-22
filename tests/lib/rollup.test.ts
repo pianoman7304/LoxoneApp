@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIVE_MIN, HOUR, downsample, mergeSeries, rollup, rollupBuckets, samplesToSeries, withGaps, type Series } from '../../src/lib/loxone/rollup';
+import { FIVE_MIN, HOUR, downsample, mergeSeries, rollup, rollupBuckets, samplesToSeries, withGaps, type Series } from '@bramasole/core/loxone/rollup';
 
 describe('rollups', () => {
   const samples = [

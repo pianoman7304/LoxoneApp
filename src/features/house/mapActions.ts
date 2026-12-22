@@ -1,5 +1,5 @@
 import { useApp } from '../../app/appStore';
-import type { LoxRoomRef } from '../../lib/house/mapping';
+import type { LoxRoomRef } from '@bramasole/core/house/mapping';
 
 /** Mapping choices are persisted by Loxone room uuid + name, so they survive a Config re-import. */
 export function linkModelRoom(modelId: string, lox: LoxRoomRef): void {

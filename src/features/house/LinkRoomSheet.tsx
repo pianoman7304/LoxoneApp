@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useHouseMapping } from '../../app/house';
-import { AUTO_THRESHOLD, SUGGEST_THRESHOLD, rankCandidates } from '../../lib/house/mapping';
-import { displayRoomName } from '../../lib/house/names';
-import type { ModelRoom } from '../../lib/house/rooms';
+import { AUTO_THRESHOLD, SUGGEST_THRESHOLD, rankCandidates } from '@bramasole/core/house/mapping';
+import { displayRoomName } from '@bramasole/core/house/names';
+import type { ModelRoom } from '@bramasole/core/house/rooms';
 import { MiniPlan } from './MiniPlan';
 import { clearLink, linkModelRoom, markNotLoxone } from './mapActions';
 

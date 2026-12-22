@@ -1,0 +1,15 @@
+{
+  "name": "@bramasole/core",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./loxone": "./src/loxone/index.ts",
+    "./loxone/*": "./src/loxone/*.ts",
+    "./house/*": "./src/house/*.ts",
+    "./node/*": "./src/node/*.ts"
+  },
+  "dependencies": {
+    "ws": "^8.22.0"
+  }
+}

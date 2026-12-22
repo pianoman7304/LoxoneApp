@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import { type ControlSummary, describeControl } from '../lib/loxone/controls';
-import { type RoomSummary, roomSummary } from '../lib/loxone/summary';
-import type { LoxControl, StructureModel } from '../lib/loxone/structure';
+import { type ControlSummary, describeControl } from '@bramasole/core/loxone/controls';
+import { type RoomSummary, roomSummary } from '@bramasole/core/loxone/summary';
+import type { LoxControl, StructureModel } from '@bramasole/core/loxone/structure';
 import { useApp } from './appStore';
 import { makeReader, stateUuidsOf } from './reader';
 import { useStateVersion } from './stateStore';

@@ -2,8 +2,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { buildFixture } from '../tools/mock-miniserver/fixture';
 import { fixtureFromRealTypes, sanitiseStructure } from '../tools/mock-miniserver/realTypes';
 import { startMock, type MockServer } from '../tools/mock-miniserver/server';
-import { NodeTransport } from '../tools/shared/nodeTransport';
-import { MiniserverSession, StructureModel } from '../src/lib/loxone';
+import { NodeTransport } from '@bramasole/core/node/nodeTransport';
+import { MiniserverSession, StructureModel } from '@bramasole/core/loxone';
 
 describe('real:dump-types sanitiser (P0-1b)', () => {
   const fx = buildFixture();

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react';
-import type { TextEvent, ValueEvent } from '../lib/loxone/framing';
+import type { TextEvent, ValueEvent } from '@bramasole/core/loxone/framing';
 
 type Value = number | string;
 type Listener = () => void;

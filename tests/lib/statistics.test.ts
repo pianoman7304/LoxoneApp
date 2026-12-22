@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { LOX_EPOCH } from '../../src/lib/loxone/auth';
-import { MiniserverStatisticsClient, decodeV1, decodeV2, describeStatistics, encodeV1, encodeV2, monthsBetween, pickResolution, toSamples, v1LocalToUnix } from '../../src/lib/loxone/statistics';
-import type { LoxControl } from '../../src/lib/loxone/structure';
+import { LOX_EPOCH } from '@bramasole/core/loxone/auth';
+import { MiniserverStatisticsClient, decodeV1, decodeV2, describeStatistics, encodeV1, encodeV2, monthsBetween, pickResolution, toSamples, v1LocalToUnix } from '@bramasole/core/loxone/statistics';
+import type { LoxControl } from '@bramasole/core/loxone/structure';
 
 function rawV1(records: { ts: number; vals: number[] }[]): Uint8Array {
   const n = records[0].vals.length;

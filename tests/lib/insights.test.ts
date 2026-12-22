@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { COMPARE_MAX, activityRooms, energyItems, isEmptySeries, roomItems, seriesExtent, sharedExtent } from '../../src/lib/loxone/insights';
-import { StructureModel } from '../../src/lib/loxone';
+import { COMPARE_MAX, activityRooms, energyItems, isEmptySeries, roomItems, seriesExtent, sharedExtent } from '@bramasole/core/loxone/insights';
+import { StructureModel } from '@bramasole/core/loxone';
 import { buildFixture } from '../../tools/mock-miniserver/fixture';
 
 const model = new StructureModel(buildFixture().structure);

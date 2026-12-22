@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { connection } from '../app/connection';
 import { usePendingStatus, type PendingStatus } from '../app/pending';
-import type { LoxControl } from '../lib/loxone/structure';
+import type { LoxControl } from '@bramasole/core/loxone/structure';
 
 /** the command last sent to each control: the spinner sits on the button that was pressed */
 const lastCommand = new Map<string, string>();

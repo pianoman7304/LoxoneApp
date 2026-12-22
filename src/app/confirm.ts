@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ConfirmSpec } from '../lib/loxone/controls';
+import type { ConfirmSpec } from '@bramasole/core/loxone/controls';
 
 /**
  * Promise-based confirmation sheet for commands that open a way in or disarm the alarm (P0-3). The host is mounted once in the Shell;

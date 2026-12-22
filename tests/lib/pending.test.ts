@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PendingTracker } from '../../src/app/pending';
-import { ackStateUuids } from '../../src/lib/loxone/ack';
-import type { LoxControl } from '../../src/lib/loxone/structure';
+import { ackStateUuids } from '@bramasole/core/loxone/ack';
+import type { LoxControl } from '@bramasole/core/loxone/structure';
 
 function make() {
   const timers: { fn: () => void; ms: number; live: boolean; at: number }[] = [];

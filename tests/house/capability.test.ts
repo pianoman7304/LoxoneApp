@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Capabilities, decideRenderer, detectCapabilities, evaluateProbe } from '../../src/lib/house/capability';
+import { type Capabilities, decideRenderer, detectCapabilities, evaluateProbe } from '@bramasole/core/house/capability';
 
 const good: Capabilities = { webgl2: true, deviceMemory: 8, hardwareConcurrency: 8, reducedMotion: false, viewportWidth: 1440, saveData: false, perfFallback: false };
 

@@ -8,7 +8,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['src/**/*.{ts,tsx}'],
+    files: ['src/**/*.{ts,tsx}', 'packages/core/src/{loxone,house}/**/*.ts'],
     languageOptions: { globals: globals.browser },
     plugins: { 'react-hooks': reactHooks },
     rules: {
@@ -17,7 +17,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['tools/**/*.ts', 'scripts/**/*.{ts,mjs}', 'e2e/**/*.ts', '*.ts'],
+    files: ['packages/core/src/node/**/*.ts', 'tools/**/*.ts', 'scripts/**/*.{ts,mjs}', 'e2e/**/*.ts', '*.ts'],
     languageOptions: { globals: globals.node },
   },
   {

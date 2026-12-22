@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { useApp } from '../app/appStore';
 import { setFloor } from '../app/house';
-import type { LoxRoom } from '../lib/loxone/structure';
-import { displayRoomName } from '../lib/house/names';
+import type { LoxRoom } from '@bramasole/core/loxone/structure';
+import { displayRoomName } from '@bramasole/core/house/names';
 import { FloorPicker } from './FloorPicker';
 
 /** First-run sheet: the Miniserver has no floors, so rooms we could not place are assigned here (no silent "Other"). */

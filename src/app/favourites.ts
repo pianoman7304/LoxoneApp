@@ -1,5 +1,5 @@
-import type { LoxControl, StructureModel } from '../lib/loxone/structure';
-import { guessFloor } from '../lib/loxone/floors';
+import type { LoxControl, StructureModel } from '@bramasole/core/loxone/structure';
+import { guessFloor } from '@bramasole/core/loxone/floors';
 
 /** Sensible first-run favourites: alarm, gate, energy, a climate controller and the main lights/blinds. */
 export function defaultFavourites(model: StructureModel): string[] {

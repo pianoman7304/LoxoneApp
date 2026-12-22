@@ -6,10 +6,10 @@ import { Chart } from '../../components/Chart';
 import { ChartCard } from '../../components/ChartCard';
 import { fmtTime } from '../../lib/format/locale';
 import type { ChartLine } from '../../lib/chart/chartData';
-import { energyMeters, kwhFormat, lastBucketOpen, selfSufficiency, sumSeries, sumSince } from '../../lib/loxone/energy';
-import { formatValue } from '../../lib/loxone/format';
-import type { SeriesDescriptor } from '../../lib/loxone/statistics';
-import { addLocalDays, startOfLocalDay, startOfLocalMonth } from '../../lib/loxone/tz';
+import { energyMeters, kwhFormat, lastBucketOpen, selfSufficiency, sumSeries, sumSince } from '@bramasole/core/loxone/energy';
+import { formatValue } from '@bramasole/core/loxone/format';
+import type { SeriesDescriptor } from '@bramasole/core/loxone/statistics';
+import { addLocalDays, startOfLocalDay, startOfLocalMonth } from '@bramasole/core/loxone/tz';
 
 /** Loads the series of several descriptors for a range (re-loads when the connection comes back). */
 function useResults(descs: SeriesDescriptor[], range: RangeKey): (SeriesResult | null)[] {

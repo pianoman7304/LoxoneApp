@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../../app/appStore';
 import { stateStore, useStateVersion } from '../../app/stateStore';
-import type { LoxControl } from '../../lib/loxone/structure';
+import type { LoxControl } from '@bramasole/core/loxone/structure';
 
 /** Re-renders every `ms` with the current time (countdowns). */
 export function useNow(ms = 15_000): number {

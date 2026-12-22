@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FrameParser, type LoxMessage, buildHeader, encodeTextEvents, encodeValueEvents, parseHeader, parseTextEvents, parseValueEvents } from '../../src/lib/loxone/framing';
-import { bytesToUuid, isUuid, uuidToBytes } from '../../src/lib/loxone/uuid';
+import { FrameParser, type LoxMessage, buildHeader, encodeTextEvents, encodeValueEvents, parseHeader, parseTextEvents, parseValueEvents } from '@bramasole/core/loxone/framing';
+import { bytesToUuid, isUuid, uuidToBytes } from '@bramasole/core/loxone/uuid';
 
 const U1 = '0b2c3d4e-0123-4567-ffff0123456789ab';
 const U2 = '12917710-0034-43af-ffff11707f41df48';

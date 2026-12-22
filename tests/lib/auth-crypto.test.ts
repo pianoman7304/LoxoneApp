@@ -1,12 +1,12 @@
 import crypto from 'node:crypto';
-import { parseLL } from '../../src/lib/loxone/session';
+import { parseLL } from '@bramasole/core/loxone/session';
 import { describe, expect, it } from 'vitest';
 import {
   buildAuthWithToken, buildGetJwt, computeLoginHmac, computePwHash, computeTokenHmac, generateClientUuid, parseKey2, validUntilToDate, LOX_EPOCH,
-} from '../../src/lib/loxone/auth';
+} from '@bramasole/core/loxone/auth';
 import {
   aesCbcZeroDecrypt, aesCbcZeroEncrypt, buildKeyExchange, decryptResponse, encryptCommand, hexDecode, hexEncode, newSessionCipher, parseRsaPublicKey, rsaPkcs1Decrypt, rsaPkcs1Encrypt,
-} from '../../src/lib/loxone/crypto';
+} from '@bramasole/core/loxone/crypto';
 
 const nodeHash = (alg: string, s: string) => crypto.createHash(alg).update(s).digest('hex');
 const nodeHmac = (alg: string, keyHex: string, s: string) => crypto.createHmac(alg, Buffer.from(keyHex, 'hex')).update(s).digest('hex');

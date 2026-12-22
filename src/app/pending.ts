@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react';
  *
  * `begin(control, ackStates)` marks a control pending when a command is sent. State is never updated optimistically.
  * The mark is cleared by (first wins):
- *  - a CHANGE of one of the control's ack states (see lib/loxone/ack.ts): the command took effect (`onAck`, one haptic);
+ *  - a CHANGE of one of the control's ack states (see packages/core/src/loxone/ack.ts): the command took effect (`onAck`, one haptic);
  *  - the HTTP/WebSocket reply when it was `ack()`ed but no state follows within `ackGraceMs` (already in that position): silent;
  *  - a failed or rejected send;
  *  - `failMs` (15 s, the request timeout): `onTimeout(uuid, false)`, an error toast.

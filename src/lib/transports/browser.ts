@@ -1,4 +1,4 @@
-import type { HttpResult, LoxSocket, SocketHandlers, Target, Transport } from '../loxone/transport';
+import type { HttpResult, LoxSocket, SocketHandlers, Target, Transport } from '@bramasole/core/loxone/transport';
 
 /** Talks to tools/dev-bridge through the vite proxy (same origin: /bridge). */
 export class BrowserTransport implements Transport {

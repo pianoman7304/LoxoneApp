@@ -1,13 +1,13 @@
-import { MiniserverSession, VisuPasswordError, type ConnectionState, type StoredAuth } from '../lib/loxone/session';
+import { MiniserverSession, VisuPasswordError, type ConnectionState, type StoredAuth } from '@bramasole/core/loxone/session';
 import { VisuCooldownError, askVisuPassword, clearVisuOnBackground, visuCache, visuGuard, visuScope } from './visu';
 import { haptic } from '../lib/haptics';
-import { MiniserverStatisticsClient } from '../lib/loxone/statistics';
-import { ReadOnlyError } from '../lib/loxone/readonly';
-import { StructureModel, type LoxControl, type LoxStructure } from '../lib/loxone/structure';
-import { type ConfirmContext, confirmationFor } from '../lib/loxone/controls';
+import { MiniserverStatisticsClient } from '@bramasole/core/loxone/statistics';
+import { ReadOnlyError } from '@bramasole/core/loxone/readonly';
+import { StructureModel, type LoxControl, type LoxStructure } from '@bramasole/core/loxone/structure';
+import { type ConfirmContext, confirmationFor } from '@bramasole/core/loxone/controls';
 import { askConfirm } from './confirm';
-import { allLightsOffCommands } from '../lib/loxone/commands';
-import type { Target, Transport } from '../lib/loxone/transport';
+import { allLightsOffCommands } from '@bramasole/core/loxone/commands';
+import type { Target, Transport } from '@bramasole/core/loxone/transport';
 import { BrowserTransport } from '../lib/transports/browser';
 import { TauriTransport, isTauri } from '../lib/transports/tauri';
 import { type BridgeDefaults, type Profile, loadProfile, saveProfile, useApp } from './appStore';
@@ -16,7 +16,7 @@ import { stateStore } from './stateStore';
 import { StatsRepository } from './stats/repository';
 import { SampleCollector } from './stats/collector';
 import { pending as pendingStore } from './pending';
-import { ackStateUuids } from '../lib/loxone/ack';
+import { ackStateUuids } from '@bramasole/core/loxone/ack';
 
 /**
  * Owns the Miniserver session and wires it into the stores:
@@ -233,7 +233,7 @@ class ConnectionManager {
 
   /**
    * Send a control command. State events from the Miniserver are the source of truth (no optimistic update). The
-   * control is marked pending until one of its ack states changes (lib/loxone/ack.ts), the send fails, or 15 s pass;
+   * control is marked pending until one of its ack states changes (packages/core/src/loxone/ack.ts), the send fails, or 15 s pass;
    * after 4 s the UI says "Still sending…" (pending.ts). With `guard`, a second send while pending (or while the
    * password sheet is open for this control) is ignored: every button of every surface passes it.
    */

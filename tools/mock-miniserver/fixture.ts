@@ -4,7 +4,7 @@
  * InfoOnlyAnalog (temperature / humidity / CO2), Meter (statisticV2), Window, Gate, Alarm,
  * Pushbutton, TextState.
  */
-import type { LoxControl, LoxStructure } from '../../src/lib/loxone/structure';
+import type { LoxControl, LoxStructure } from '@bramasole/core/loxone/structure';
 
 let counter = 0;
 export function uid(): string {

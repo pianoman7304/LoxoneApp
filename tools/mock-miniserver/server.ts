@@ -8,12 +8,12 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
 import { type RawData, WebSocket, WebSocketServer } from 'ws';
-import { buildHeader, encodeTextEvents, encodeValueEvents } from '../../src/lib/loxone/framing';
-import { rsaPkcs1Decrypt } from '../../src/lib/loxone/crypto';
-import { uuidToBytes } from '../../src/lib/loxone/uuid';
-import { LOX_EPOCH } from '../../src/lib/loxone/auth';
-import { addLocalDays, startOfLocalDay, startOfLocalMonth, startOfLocalYear, tzOffsetSec, unixToLoxLocalSeconds, wallToUnix } from '../../src/lib/loxone/tz';
-import type { LoxControl } from '../../src/lib/loxone/structure';
+import { buildHeader, encodeTextEvents, encodeValueEvents } from '@bramasole/core/loxone/framing';
+import { rsaPkcs1Decrypt } from '@bramasole/core/loxone/crypto';
+import { uuidToBytes } from '@bramasole/core/loxone/uuid';
+import { LOX_EPOCH } from '@bramasole/core/loxone/auth';
+import { addLocalDays, startOfLocalDay, startOfLocalMonth, startOfLocalYear, tzOffsetSec, unixToLoxLocalSeconds, wallToUnix } from '@bramasole/core/loxone/tz';
+import type { LoxControl } from '@bramasole/core/loxone/structure';
 import { buildFixture, type Fixture, MOODS } from './fixture';
 import { co2At, energyTotalAt, historyEntries, humidityAt, outdoorTemperatureAt, powerAt, seedOf, solarAt, solarTotalAt, temperatureAt } from './statsgen';
 

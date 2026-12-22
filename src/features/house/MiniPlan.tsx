@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { type Level, type ModelRoom, levelViewBox, polygonPath } from '../../lib/house/rooms';
+import { type Level, type ModelRoom, levelViewBox, polygonPath } from '@bramasole/core/house/rooms';
 
 /** A plan of one level with a room filled: the thumbnail of the mapping rows and the large plan of the link sheet. */
 export function MiniPlan({ rooms, level, selectedId, large }: { rooms: ModelRoom[]; level: Level; selectedId: string; large?: boolean }) {

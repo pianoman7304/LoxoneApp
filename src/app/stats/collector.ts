@@ -1,6 +1,6 @@
-import type { Sample } from '../../lib/loxone/rollup';
-import { type SeriesDescriptor, describeSeries, localValue } from '../../lib/loxone/statistics';
-import type { LoxControl, StructureModel } from '../../lib/loxone/structure';
+import type { Sample } from '@bramasole/core/loxone/rollup';
+import { type SeriesDescriptor, describeSeries, localValue } from '@bramasole/core/loxone/statistics';
+import type { LoxControl, StructureModel } from '@bramasole/core/loxone/structure';
 import { makeReader } from '../reader';
 import type { StateStore } from '../stateStore';
 import type { StatsRepository } from './repository';

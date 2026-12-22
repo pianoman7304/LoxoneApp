@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { StepAccumulator } from '../../src/lib/loxone/stepper';
+import { StepAccumulator } from '@bramasole/core/loxone/stepper';
 
 function rig(sendMs = 0) {
   let now = 0;

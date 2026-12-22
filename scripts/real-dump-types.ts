@@ -9,8 +9,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadEnvLocal } from './env';
-import { NodeTransport } from '../tools/shared/nodeTransport';
-import { MiniserverSession, type Target } from '../src/lib/loxone';
+import { NodeTransport } from '@bramasole/core/node/nodeTransport';
+import { MiniserverSession, type Target } from '@bramasole/core/loxone';
 import { sanitiseStructure } from '../tools/mock-miniserver/realTypes';
 
 if (!loadEnvLocal()) { console.error('real:dump-types: .env.local not found. Copy .env.example to .env.local and fill in LOX_HOST, LOX_USER, LOX_PASSWORD.'); process.exit(2); }

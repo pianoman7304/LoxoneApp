@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LOX_EPOCH } from '../../src/lib/loxone/auth';
-import { addLocalDays, loxLocalToUnix, loxLocalToUnixCandidates, localMonthsBetween, startOfLocalDay, startOfLocalMonth, startOfLocalYear, tzOffsetSec, unixToLoxLocal, wallToUnixAll } from '../../src/lib/loxone/tz';
+import { LOX_EPOCH } from '@bramasole/core/loxone/auth';
+import { addLocalDays, loxLocalToUnix, loxLocalToUnixCandidates, localMonthsBetween, startOfLocalDay, startOfLocalMonth, startOfLocalYear, tzOffsetSec, unixToLoxLocal, wallToUnixAll } from '@bramasole/core/loxone/tz';
 
 const ZRH = 'Europe/Zurich';
 const utc = (y: number, m: number, d: number, h = 0, mi = 0) => Date.UTC(y, m - 1, d, h, mi) / 1000;

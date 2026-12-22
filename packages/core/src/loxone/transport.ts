@@ -2,7 +2,7 @@
  * Transport abstraction. The protocol client never touches WebSocket/fetch directly:
  *  - BrowserTransport  (src/lib/transports/browser.ts): talks to tools/dev-bridge (dev, Playwright)
  *  - TauriTransport    (src/lib/transports/tauri.ts):   Rust-side WebSocket/HTTP (no CORS, self-signed TLS ok)
- *  - NodeTransport     (tools/shared/nodeTransport.ts): direct `ws` (bridge, e2e:real, integration tests)
+ *  - NodeTransport     (packages/core/src/node/nodeTransport.ts): direct `ws` (bridge, e2e:real, integration tests)
  */
 export interface Target {
   host: string;
